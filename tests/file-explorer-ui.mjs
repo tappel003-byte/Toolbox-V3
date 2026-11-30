@@ -190,6 +190,7 @@ try {
     }];
     const objects = [
       { key: `cf/${fixture.id}/index.json`, size: fixture.indexText.length, contentType: 'application/json', purpose: 'technical', label: 'Cabinet index' },
+      { key: `cf/${fixture.id}/trash.json`, size: 48, contentType: 'application/json', purpose: 'technical', label: 'Trash record' },
       { key: `cf/${fixture.id}/customer.json`, size: 40, contentType: 'application/json', purpose: 'customer', label: 'Customer information' },
       { key: `cf/${fixture.id}/plans.json`, size: 42, contentType: 'application/json', purpose: 'plans', label: 'Plans and canvases' },
       { key: `cf/${fixture.id}/distress.json`, size: 80, contentType: 'application/json', purpose: 'distress', label: 'Distress Survey' },
@@ -214,6 +215,7 @@ try {
     ];
     const bytes = {
       [`cf/${fixture.id}/index.json`]: { type: 'application/json', body: fixture.indexText },
+      [`cf/${fixture.id}/trash.json`]: { type: 'application/json', body: '{"deletedAt":"2026-03-10T12:00:00.000Z"}' },
       [`cf/${fixture.id}/plans.json`]: { type: 'application/json', body: '{"canvases":[]}' },
       [`cf/${fixture.id}/customer.json`]: { type: 'application/json', body: '{"firstName":"Ada"}' },
       [`cf/${fixture.id}/field-notes.txt`]: { type: 'text/plain', body: 'a note' },
@@ -506,7 +508,17 @@ try {
     }
     const imageOpened = !!(image && image.complete && image.naturalWidth === 1);
     closeLightbox();
-    await clickAction(`cf/${fixture.id}/index.json`, 'Open');
+    // Cabinet index and Trash are plumbing behind Technical details — no Open.
+    await backToFolders();
+    openRecordsBox();
+    const indexActions = [...document.querySelectorAll(`[data-key="cf/${fixture.id}/index.json"] button`)]
+      .map((button) => button.textContent);
+    const trashActions = [...document.querySelectorAll(`[data-key="cf/${fixture.id}/trash.json"] button`)]
+      .map((button) => button.textContent);
+    const plumbing = { indexActions, trashActions };
+
+    // A real component record still Opens as stored text for the preview check.
+    await clickAction(`cf/${fixture.id}/customer.json`, 'Open');
     const jsonText = document.querySelector('.explorer-preview__text')
       ? document.querySelector('.explorer-preview__text').textContent
       : '';
@@ -643,6 +655,7 @@ try {
       unreferenced: !!unreferenced,
       imageOpened,
       jsonText,
+      plumbing,
       browseRequests,
       browsePhase: fetchLog.slice(0, browseRequests),
       pdfSrc: pdf ? pdf.getAttribute('src') : '',
@@ -705,7 +718,7 @@ try {
     flow.detailLead.includes('Mar 1, 2026') &&
     flow.detailRawKey.startsWith(`cf/${ID}/`) &&
     flow.groups.join(',') === 'plans,distress,quick-capture,other-photos,floor,diagnostics,report,other' &&
-    flow.objectCount === 20 &&
+    flow.objectCount === 21 &&
     flow.otherPhotos.includes('Unassigned photo') &&
     flow.otherPhotos.includes('Exterior overview') &&
     flow.otherPhotos.includes('Not stored') &&
@@ -757,7 +770,14 @@ try {
   check('unsafe reference note is visible', /not a single storage key/.test(flow.note));
   check('unreferenced media is absent', flow.unreferenced === false);
   check('image preview uses the stored image', flow.imageOpened);
-  check('JSON preview is the stored text', flow.jsonText === INDEX_TEXT);
+  check('Cabinet index and Trash are not openable documents',
+    !!(flow.plumbing &&
+      !flow.plumbing.indexActions.includes('Open') &&
+      flow.plumbing.indexActions.includes('Download') &&
+      !flow.plumbing.trashActions.includes('Open') &&
+      flow.plumbing.trashActions.includes('Download')),
+    JSON.stringify(flow.plumbing));
+  check('JSON preview is the stored text', flow.jsonText === '{"firstName":"Ada"}');
   check('PDF preview uses the stored recovery PDF',
     flow.pdfSrc.startsWith('blob:') && flow.pdfTitle === 'Floor Survey recovery PDF — Ground');
   check('preview heading inherits the page font at 1rem / 600',

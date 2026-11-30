@@ -191,9 +191,8 @@ none of it is approved to build.
   level, room, the note, and which photographs belong to it. That is what
   makes "find the half-inch cracks" work, and it is the same material the
   report's Picture/Damage Locations page already carries.
-- **The Cabinet index and the Trash record are not documents.** They sit in the
-  list today as if they were things to open. They belong behind Technical
-  details with the keys and the ids.
+- ~~**The Cabinet index and the Trash record are not documents.**~~ Built: they
+  stay behind Technical details with the keys and the ids; Open is not offered.
 - ~~**The readings CSV.**~~ Built Oct 28, in the job copy: a row per reading
   with the level, the point, its plan position, the raw reading, the
   correction applied and the corrected elevation. The corrected column comes
