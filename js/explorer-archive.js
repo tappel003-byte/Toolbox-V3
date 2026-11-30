@@ -46,6 +46,7 @@
     'general-photo': 'Photographs/General',
     'floor-pdf': 'Floor Survey',
     'floor-figure': 'Floor Survey',
+    'distress-checkpoint': 'Distress Survey',
     'diagnostics-figure': 'Diagnostics',
     'report-overview': 'Report',
     'report-picture': 'Report',
@@ -59,7 +60,7 @@
     'Photographs/Unassigned': 'photographs not yet attached to a pin',
     'Photographs/General': 'general photographs of the property',
     'Floor Survey': 'what Floor Survey produced — its recovery PDF and figures',
-    'Distress Survey': 'the plan with numbered pins for each level that has pins',
+    'Distress Survey': 'the plan-with-pins survey picture and the deliberate Save field checkpoint',
     'Diagnostics': 'figures produced by Diagnostics',
     'Report': 'pictures placed in the report',
     'Other': 'stored files that belong to none of the above',
@@ -375,6 +376,21 @@
         }
       }
     }
+
+    // A deliberate-Save field checkpoint is recovery JSON, not a survey PDF.
+    // A person-facing Distress picture/PDF remains a separate later slice.
+    if (havePurpose['distress-checkpoint']) {
+      // Packed under Distress Survey/ — nothing absent to announce.
+    } else if (components.distress || unreadable.distress) {
+      sayAbsent('distress',
+        'A Distress Survey field checkpoint. None is stored for this job' +
+        (havePurpose['distress-photo'] ? ', though its photographs are in Photographs/Distress Survey/.' : '.') +
+        ' Deliberate Save in Distress creates one.',
+        'A Distress Survey field checkpoint. The stored Distress Survey could not be read, ' +
+        'so whether it has one is unknown.');
+    }
+    // A finished Distress PDF remains later; #238 already ships the plan+pins
+    // survey picture, so do not claim "Toolbox produces no Distress visual."
 
     /**
      * The report, described by the files this copy actually wrote.

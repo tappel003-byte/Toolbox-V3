@@ -1309,14 +1309,37 @@ function save() {
     return false;
   }
 }
-function manualSave() {
-  save();
+async function manualSave() {
   const btn = document.getElementById('wSave');
   if (btn) {
     btn.textContent = '✅';
     setTimeout(() => { btn.textContent = '💾'; }, 1500);
   }
   try { if (navigator.vibrate) navigator.vibrate(20); } catch (_) {}
+
+  // Standalone FRP path: localStorage only. Host path: deliberate Save is the
+  // field checkpoint (VISION / DECISIONS Sept 24) — persist working survey,
+  // then replace the one recovery snapshot. Autosave via saveProject does not
+  // create or replace that checkpoint.
+  if (!HOST_MODE) {
+    save();
+    return;
+  }
+  if (!project) return;
+  try {
+    await hostPersistSurvey();
+  } catch (err) {
+    console.error(err);
+    try { toast('Save failed'); } catch (_) {}
+    return;
+  }
+  try {
+    await hostPersistFieldCheckpoint();
+    try { toast('Saved · Checkpoint updated.'); } catch (_) {}
+  } catch (err) {
+    console.error(err);
+    try { toast('Survey saved · Checkpoint not updated'); } catch (_) {}
+  }
 }
 
 // Persistent, blocking, hard-to-miss failure notice. Re-shown on every failed save.
@@ -7564,6 +7587,9 @@ async function hostPersistSurvey() {
     rec.distress = ps.blankDistressSurvey(_hostActiveCanvasId);
   }
   const d = rec.distress;
+  // Preserve the field-checkpoint pointer across ordinary autosave. Deliberate
+  // Save replaces that media through hostPersistFieldCheckpoint; capture must
+  // never clear it as a side effect of writing pins/drawings.
   d.pins = (project.pins || []).slice();
   d.drawings = (project.drawings || []).slice();
   if (Array.isArray(project.quickCapture)) d.quickCapture = project.quickCapture.slice();
@@ -7575,6 +7601,27 @@ async function hostPersistSurvey() {
   rec.updatedAt = d.updatedAt;
   _hostRecord = rec;
   await db.saveCustomerFile(rec);
+}
+
+function hostCheckpointApi() {
+  const p = hostParent();
+  return (p && p.ToolboxDistressCheckpoint) || window.ToolboxDistressCheckpoint || null;
+}
+
+/**
+ * Deliberate Save recovery material — one replace-in-place checkpoint.
+ * Does not change pin numbering, drawings, or any other capture path.
+ */
+async function hostPersistFieldCheckpoint() {
+  if (!HOST_MODE || !TOOLBOX_CF_ID) return null;
+  const api = hostCheckpointApi();
+  if (!api || typeof api.persist !== 'function') {
+    throw new Error('Distress field checkpoint is unavailable');
+  }
+  const mediaId = await api.persist(TOOLBOX_CF_ID);
+  // Refresh the in-memory CF so a later autosave keeps the new pointer.
+  try { await hostLoadRecord(); } catch (_) {}
+  return mediaId;
 }
 
 function hostVisiblePins() {

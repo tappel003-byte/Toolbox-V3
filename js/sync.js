@@ -783,6 +783,7 @@
   }
 
   /**
+  /**
    * All distress-store media ids (legacy name). Prefer travel / quick / video
    * helpers for sync direction.
    */
@@ -797,13 +798,56 @@
   /** Push from capturing device: travel + Quick Capture. Videos upload only on button. */
   function distressMediaIdsForPush(record) {
     return Array.from(new Set(
-      travelDistressMediaIds(record).concat(quickCaptureMediaIds(record))
+      travelDistressMediaIds(record)
+        .concat(quickCaptureMediaIds(record))
+        .concat(distressCheckpointMediaIds(record))
     ));
   }
 
-  /** Pull / Check Out required bytes: travel only. */
+  /** Pull / Check Out required bytes: travel + field checkpoint. */
   function distressMediaIdsForPull(payloadOrRecord) {
-    return travelDistressMediaIds(payloadOrRecord);
+    return Array.from(new Set(
+      travelDistressMediaIds(payloadOrRecord)
+        .concat(distressCheckpointMediaIds(payloadOrRecord))
+    ));
+  }
+
+  /**
+   * Distress deliberate-Save field checkpoint media (ToolboxDB, not photo IDB).
+   * Prefix matches Floor's fsrec_ pattern: sync collectors + permanent-delete
+   * tombstones recognise it; capture never reads it as the working survey.
+   */
+  function isDistressCheckpointMediaId(id) {
+    if (window.ToolboxDistressCheckpoint &&
+        typeof window.ToolboxDistressCheckpoint.isCheckpointMediaId === 'function') {
+      return window.ToolboxDistressCheckpoint.isCheckpointMediaId(id);
+    }
+    return typeof id === 'string' &&
+      id.indexOf('dsrec_') === 0 &&
+      id.indexOf('/') === -1 &&
+      id.indexOf('\\') === -1 &&
+      id.indexOf('..') === -1;
+  }
+
+  function distressCheckpointMediaIds(source) {
+    const distress = source && source.distress && typeof source.distress === 'object'
+      ? source.distress
+      : (source && typeof source === 'object' ? source : null);
+    const id = distress && distress.fieldCheckpointMediaId;
+    return isDistressCheckpointMediaId(id) ? [id] : [];
+  }
+
+  function distressMediaIds(record) {
+    return Array.from(new Set(
+      distressPhotoIds(record).concat(distressCheckpointMediaIds(record))
+    ));
+  }
+
+  /** Photo bytes live in Distress IDB; checkpoint JSON lives in Toolbox media. */
+  function mediaKindForId(mediaId, componentName) {
+    if (isDistressCheckpointMediaId(mediaId)) return 'plan';
+    if (componentName === 'distress') return 'distress';
+    return 'plan';
   }
 
   function diagnosticsFigureMediaIds(source) {
@@ -1013,6 +1057,8 @@
     if (Array.isArray(distress.drawings) && distress.drawings.length) return false;
     if (Array.isArray(distress.quickCapture) && distress.quickCapture.length) return false;
     if (distress.photoSources && typeof distress.photoSources === 'object' && Object.keys(distress.photoSources).length) return false;
+    // A field checkpoint is recovery material worth keeping — not an empty shell.
+    if (isDistressCheckpointMediaId(distress.fieldCheckpointMediaId)) return false;
     // Numbering advanced with no pins/drawings is unusual — do not classify as shell.
     if (typeof distress.startNum === 'number' && distress.startNum !== 1) return false;
     if (typeof distress.nextNum === 'number' && distress.nextNum !== 1) return false;
@@ -1090,7 +1136,7 @@
       return ids;
     }
     if (name === 'distress') {
-      // Check Out / Sync pull: travel media only (pins + Job Walk audio).
+      // Check Out / Sync pull: travel media + field checkpoint.
       // Quick Capture and videos stay in the Cabinet (Tim, Nov 9, 2026).
       return distressMediaIdsForPull(payload);
     }
@@ -1731,6 +1777,8 @@
     })();
     await verifyMediaPresent(uploadedVideos, 'Checking Job Walk videos',
       'Cabinet verification failed: uploaded Job Walk video missing remotely.');
+    await verifyMediaPresent(distressCheckpointMediaIds(record), 'Checking Distress field checkpoint',
+      'Cabinet verification failed: Distress field checkpoint missing remotely.');
     await verifyMediaPresent(recoveryPdfIdsFromFloor(record.floorSurvey),
       'Checking Floor Survey recovery',
       'Cabinet verification failed: Floor Survey recovery PDF missing remotely.');
@@ -2427,17 +2475,23 @@
   async function pushComponent(record, name) {
     const payload = extractComponent(record, name);
     const mediaIds = mediaIdsForComponent(record, name);
-    const kind = name === 'distress' ? 'distress' : 'plans';
     const label = COMPONENT_LABELS[name] || name;
     const optional = mediaOptional(name);
     const missing = [];
     if (mediaIds.length) emitProgress({ stage: 'up', component: name, label: label, done: 0, total: mediaIds.length });
     const pushOne = async function (mediaId) {
       try {
-        await ensureRemoteMedia(mediaId, kind === 'distress' ? 'distress' : 'plan');
+        await ensureRemoteMedia(mediaId, mediaKindForId(mediaId, name));
       } catch (err) {
         if (!optional) throw err;
-        missing.push({ component: name, label: MEDIA_NOUNS[name] || label, mediaId: mediaId, where: 'up' });
+        missing.push({
+          component: name,
+          label: isDistressCheckpointMediaId(mediaId)
+            ? 'Distress field checkpoint'
+            : (MEDIA_NOUNS[name] || label),
+          mediaId: mediaId,
+          where: 'up',
+        });
       }
     };
     pushOne.onDone = function (done, total) {
@@ -2452,18 +2506,27 @@
     const payload = await getRemoteComponent(record.id, name);
     if (payload == null) return { pulled: false, mediaOk: true, missingMedia: [] };
     // Required media must be local before the component becomes authoritative.
+    // Distress: photographs are the working survey; fieldCheckpointMediaId is
+    // recovery material only. applyComponent assigns the component as-is —
+    // nothing here copies checkpoint.survey into working pins/drawings.
     const mediaIds = mediaIdsFromPayload(payload, name);
-    const kind = name === 'distress' ? 'distress' : 'plan';
     const label = COMPONENT_LABELS[name] || name;
     const optional = mediaOptional(name);
     const missing = [];
     if (mediaIds.length) emitProgress({ stage: 'down', component: name, label: label, done: 0, total: mediaIds.length });
     const pullOne = async function (mediaId) {
       try {
-        await ensureLocalMedia(mediaId, kind === 'distress' ? 'distress' : 'plan');
+        await ensureLocalMedia(mediaId, mediaKindForId(mediaId, name));
       } catch (err) {
         if (!optional) throw requiredMediaFailure(err, name);
-        missing.push({ component: name, label: MEDIA_NOUNS[name] || label, mediaId: mediaId, where: 'down' });
+        missing.push({
+          component: name,
+          label: isDistressCheckpointMediaId(mediaId)
+            ? 'Distress field checkpoint'
+            : (MEDIA_NOUNS[name] || label),
+          mediaId: mediaId,
+          where: 'down',
+        });
       }
     };
     pullOne.onDone = function (done, total) {
@@ -3155,6 +3218,14 @@
         sourceName ? 'Job Walk video — ' + sourceName : 'Job Walk video',
       );
     });
+    exploreConsiderMedia(
+      refs,
+      notes,
+      'distress.json',
+      distress && distress.fieldCheckpointMediaId,
+      'distress-checkpoint',
+      'Distress Survey field checkpoint',
+    );
     explorePushPhotoCollection(refs, notes, 'distress.json', distress && distress.unassignedPhotos, 'unassigned-photo', 'Unassigned photo');
     explorePushPhotoCollection(refs, notes, 'distress.json', distress && distress.generalPhotos, 'general-photo', 'General photo');
     // record.generalPhotos is not written by customer sync. Read it only
@@ -3272,6 +3343,7 @@
       'general-photo': 3,
       plan: 1,
       'floor-pdf': 1,
+      'distress-checkpoint': 1,
       'floor-figure': 2,
       'diagnostics-figure': 1,
       'report-overview': 2,
@@ -4212,6 +4284,7 @@
     },
     storeQuickCaptureThumbnail: storeQuickCaptureThumbnail,
     materializeQuickCaptureThumbs: materializeQuickCaptureThumbs,
+    distressCheckpointMediaIds: distressCheckpointMediaIds,
     reportMediaIds: reportMediaIds,
     SyncError: SyncError,
     syncNow: function (options) {
