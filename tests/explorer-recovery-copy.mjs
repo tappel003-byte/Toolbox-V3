@@ -63,8 +63,10 @@ const out = await page.evaluate(async (id) => {
   const plans = {
     updatedAt: '2026-09-29T18:00:00.000Z',
     canvases: [
-      { id: 'cv-main', name: 'Main Level', plan: { id: 'plan-main' }, contourLayer: { id: 'contour-main' } },
-      { id: 'cv-base', name: 'Basement', plan: { id: 'plan-base' } },
+      { id: 'cv-main', name: 'Main Level',
+        plan: { id: 'plan-main', width: 200, height: 100 },
+        contourLayer: { id: 'contour-main' } },
+      { id: 'cv-base', name: 'Basement', plan: { id: 'plan-base', width: 200, height: 100 } },
     ],
   };
   const floor = {
@@ -93,9 +95,9 @@ const out = await page.evaluate(async (id) => {
     updatedAt: '2026-10-01T12:00:00.000Z',
     inspectionDate: '2026-10-01',
     pins: [
-      { id: 'pin-1', num: 1, canvasId: 'cv-main', location: 'Front entry',
+      { id: 'pin-1', num: 1, canvasId: 'cv-main', x: 40, y: 50, location: 'Front entry',
         description: 'Separation at the sill', photos: ['ph_one'] },
-      { id: 'pin-2', num: 2, canvasId: 'cv-base', location: 'Utility',
+      { id: 'pin-2', num: 2, canvasId: 'cv-base', x: 160, y: 50, location: 'Utility',
         description: 'Step crack', photos: ['ph_gone'] },
     ],
     quickCapture: [{ id: 'ph_quick', ts: Date.parse('2026-10-01T17:45:12.000Z'), folder: 'Exterior' }],
@@ -226,7 +228,7 @@ const out = await page.evaluate(async (id) => {
     },
   });
   zipBtn.click();
-  await new Promise((r) => setTimeout(r, 2500));
+  await new Promise((r) => setTimeout(r, 4000));
 
   const entry = picked[picked.length - 1];
   const blob = new Blob(entry.chunks);
@@ -238,19 +240,22 @@ const out = await page.evaluate(async (id) => {
   };
 
   // Do the bytes come out usable? Decode the plan picture back to an image.
-  const planName = names.filter((name) => /Plans\/Floor plan — Main Level\.png$/.test(name))[0];
-  let planPixels = null;
-  if (planName) {
-    const planBlob = await zip.file(planName).async('blob');
-    const url = URL.createObjectURL(planBlob);
-    planPixels = await new Promise(function (resolve) {
+  const decodePng = async function (pathRe) {
+    const hit = names.filter((name) => pathRe.test(name))[0];
+    if (!hit) return null;
+    const fileBlob = await zip.file(hit).async('blob');
+    const url = URL.createObjectURL(fileBlob);
+    const pixels = await new Promise(function (resolve) {
       const img = new Image();
-      img.onload = function () { resolve({ w: img.naturalWidth, h: img.naturalHeight }); };
+      img.onload = function () { resolve({ w: img.naturalWidth, h: img.naturalHeight, bytes: fileBlob.size }); };
       img.onerror = function () { resolve(null); };
       img.src = url;
     });
     URL.revokeObjectURL(url);
-  }
+    return pixels;
+  };
+  const planPixels = await decodePng(/Plans\/Floor plan — Main Level\.png$/);
+  const distressPicture = await decodePng(/Distress Survey\/Distress Survey picture — Main Level\.png$/);
 
   return {
     zipName: entry.name,
@@ -262,6 +267,7 @@ const out = await page.evaluate(async (id) => {
     rawFloor: await readText('Technical/Floor Survey.json'),
     mediaMap: await readText('Technical/Photograph and plan file names.csv'),
     planPixels: planPixels,
+    distressPicture: distressPicture,
     notice: (document.getElementById('explorer-notice') || {}).textContent || '',
     progress: progress,
     factsText: factsText,
@@ -280,7 +286,8 @@ check('and everything sits inside that one named folder',
   out.names.every((name) => name.indexOf('Rhonda Sorenson - 4925 Edwards Dr NE (2026-09-30)/') === 0),
   JSON.stringify(out.names.slice(0, 3)));
 check('the folders are the ones a person would make',
-  ['Plans/', 'Photographs/Distress Survey/', 'Photographs/Quick Capture/', 'Floor Survey/', 'Technical/']
+  ['Plans/', 'Photographs/Distress Survey/', 'Photographs/Quick Capture/', 'Floor Survey/',
+    'Distress Survey/', 'Technical/']
     .every((folder) => out.names.some((name) => name.indexOf('/' + folder) > 0)),
   JSON.stringify(out.names));
 
@@ -333,6 +340,17 @@ check('a Quick Capture is named for the moment it was taken',
 check('the Floor Survey recovery PDF travels with it',
   out.names.some((name) => /Floor Survey\/Floor Survey recovery PDF — Main Level\.pdf$/.test(name)),
   JSON.stringify(out.names.filter((name) => name.indexOf('/Floor Survey/') > 0)));
+check('and a Distress Survey picture (plan with pins) lands for each level',
+  out.names.some((name) => /Distress Survey\/Distress Survey picture — Main Level\.png$/.test(name)) &&
+  out.names.some((name) => /Distress Survey\/Distress Survey picture — Basement\.png$/.test(name)),
+  JSON.stringify(out.names.filter((name) => /\/Distress Survey\//.test(name))));
+check('and that picture decodes as a usable image',
+  !!out.distressPicture && out.distressPicture.w >= 2 && out.distressPicture.h >= 1 &&
+  out.distressPicture.bytes > 0,
+  JSON.stringify(out.distressPicture));
+check('and the README no longer claims Toolbox produces no Distress visual',
+  !/A PDF of the Distress Survey\. Toolbox does not produce one\./.test(out.readme),
+  JSON.stringify((out.readme.split('What is NOT in this folder')[1] || '').slice(0, 280)));
 
 // ------------------------------------------------- the raw records survive
 check('the records Toolbox writes are preserved under Technical',

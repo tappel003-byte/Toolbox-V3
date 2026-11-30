@@ -169,12 +169,11 @@ none of it is approved to build.
   inside it before you walk in, and Open on a record leads with that sentence
   with the raw text behind one closed Technical details line. Download still
   hands over the real file. Tim: "who in the world is this helpful?"
-- **A picture of the survey, before a PDF of it.** Tim: "I wonder if we just
-  for this initially we just take screenshots of the floor level survey, of
-  the distress survey." A picture of the drawing is readable by anyone, costs
-  almost nothing, and can be replaced by a proper PDF later without changing
-  where it lives. Floor Survey already makes a recovery PDF; Report Builder
-  already prints one; Distress has nothing today.
+- ~~**A picture of the survey, before a PDF of it.**~~ Built for Distress in
+  the Explorer recovery copy: one plan-with-numbered-pins PNG per level when
+  the copy is taken (Floor already had its recovery PDF). A finished Distress
+  PDF is still not produced and can replace the picture later without changing
+  where it lives.
 - **What a filed job shows, and what it hides.** Tim: "when the report is
   completed that is a source of truth... I don't want all of that code, that
   doesn't mean anything to me -- it might just be, down the road, if I still
@@ -186,11 +185,9 @@ none of it is approved to build.
   details, with Download still handing them over. One distinction to hold on
   to: the report is the source of truth for what was *concluded*, the
   readings for what was *measured*, and a dispute years later wants both.
-- **Distress gets the same pair as Floor Survey.** The picture map -- the plan
-  with its numbered pins -- and the pins as a readable file: pin number,
-  level, room, the note, and which photographs belong to it. That is what
-  makes "find the half-inch cracks" work, and it is the same material the
-  report's Picture/Damage Locations page already carries.
+- ~~**Distress gets the same pair as Floor Survey.**~~ Built: pin list CSV
+  already in the recovery copy; plan-with-numbered-pins picture per level now
+  lands in `Distress Survey/` beside it. A finished Distress PDF remains later.
 - ~~**The Cabinet index and the Trash record are not documents.**~~ Built: they
   stay behind Technical details with the keys and the ids; Open is not offered.
 - ~~**The readings CSV.**~~ Built Oct 28, in the job copy: a row per reading
