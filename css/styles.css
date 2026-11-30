@@ -2174,6 +2174,38 @@ button.local-trash-recovery[hidden] {
   display: none;
 }
 
+/* Working-list Check In lives inside the card like File Cabinet Check Out —
+   not behind •••. Open-file is the main hit target; the action sits beside it. */
+.cabinet-row-shell .cabinet-row.cabinet-row--with-checkin {
+  padding-right: 12px;
+}
+
+.cabinet-row__open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cabinet-row--with-checkin .cabinet-row__actions {
+  margin-right: 0;
+}
+
+.cabinet-row--with-checkin .cabinet-checkin-btn {
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
 .cabinet-row:hover {
   border-color: #b8c3c9;
   box-shadow: var(--shadow-md);
@@ -3894,6 +3926,26 @@ button.cf-home__delete[hidden] {
 
   .cabinet-row__meta {
     display: none;
+  }
+
+  /* Phone: Check In wraps under the name so address stays readable — same
+     squeeze rule that keeps File Cabinet cloud rows from crowding. */
+  .cabinet-row.cabinet-row--with-checkin {
+    flex-wrap: wrap;
+  }
+
+  .cabinet-row--with-checkin .cabinet-row__open {
+    flex: 1 1 12rem;
+  }
+
+  .cabinet-row--with-checkin .cabinet-row__actions {
+    width: 100%;
+    margin-top: 2px;
+  }
+
+  .cabinet-row--with-checkin .cabinet-checkin-btn {
+    flex: 1 1 0;
+    width: 100%;
   }
 
   .trash-view {

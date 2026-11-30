@@ -1755,20 +1755,34 @@
     shell.dataset.customerFileId = record.id;
     if (lockedLabel) shell.dataset.checkoutLock = lockedLabel;
 
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'cabinet-row';
-    row.addEventListener('click', function (event) {
-      if (event.target.closest('.is-maps-link')) return;
+    const canCheckIn = !lockedLabel && !cabinetTrashPending(record);
+
+    // Row is a div (not a button) when Check In is present so the action can
+    // sit inside the same card as File Cabinet Check Out — nesting a button
+    // inside a button is invalid HTML and left the control floating outside.
+    const row = document.createElement(canCheckIn ? 'div' : 'button');
+    if (!canCheckIn) row.type = 'button';
+    row.className = 'cabinet-row' + (canCheckIn ? ' cabinet-row--with-checkin' : '');
+    function openFile(event) {
+      if (event && event.target && event.target.closest && event.target.closest('.is-maps-link')) return;
       if (isVisitRecord(record)) {
         window.location.hash = '#/file/' + encodeURIComponent(record.id) + '/job-walk';
         return;
       }
       window.location.hash = '#/file/' + encodeURIComponent(record.id);
-    });
+    }
+    if (!canCheckIn) {
+      row.addEventListener('click', openFile);
+    }
 
-    const main = document.createElement('span');
-    main.className = 'cabinet-row__main';
+    const main = document.createElement(canCheckIn ? 'button' : 'span');
+    if (canCheckIn) {
+      main.type = 'button';
+      main.className = 'cabinet-row__main cabinet-row__open';
+      main.addEventListener('click', openFile);
+    } else {
+      main.className = 'cabinet-row__main';
+    }
 
     const name = document.createElement('span');
     name.className = 'cabinet-row__name';
@@ -1828,9 +1842,30 @@
     row.appendChild(meta);
     row.appendChild(chevron);
 
+    if (!canCheckIn) {
+      shell.appendChild(row);
+      return shell;
+    }
+
+    // Check In is a visible secondary button on the working row (findability,
+    // Tim authorized Nov 29 2026) — same pattern as File Cabinet Check Out.
+    // Open in TLS and Delete stay behind ••• on the integration branch.
+    const actions = document.createElement('div');
+    actions.className = 'cabinet-row__actions';
+    const checkInBtn = document.createElement('button');
+    checkInBtn.type = 'button';
+    checkInBtn.className = 'btn btn--secondary cabinet-checkout-btn cabinet-checkin-btn';
+    checkInBtn.textContent = 'Check In';
+    checkInBtn.setAttribute('aria-label', 'Check In ' + displayName(record));
+    checkInBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      requestCheckInCustomerFile(record);
+    });
+    actions.appendChild(checkInBtn);
+    row.appendChild(actions);
+
     const menu = document.createElement('div');
     menu.className = 'cabinet-row-menu';
-
     const menuToggle = document.createElement('button');
     menuToggle.type = 'button';
     menuToggle.className = 'cabinet-row-menu__toggle';
@@ -1845,39 +1880,8 @@
       menu.classList.toggle('is-open', !open);
     });
 
-    if (lockedLabel) {
-      shell.appendChild(row);
-      return shell;
-    }
-
-    const cabinetBacked = !!(window.ToolboxSync &&
-      typeof window.ToolboxSync.isCheckedOutFromCabinet === 'function' &&
-      window.ToolboxSync.isCheckedOutFromCabinet(record));
-
-    if (cabinetTrashPending(record)) {
-      shell.appendChild(row);
-      return shell;
-    }
-
-    // Check In stays on every local file (Tim: checkout/checkin are the list
-    // actions). Nov 7, 2026: the same ••• also gatekeeps Delete — local delete
-    // when there are no Distress pin photos and no Floor Survey points; otherwise
-    // a note that deletion goes through Explorer because the file has customer data.
-    // A floor plan alone does not count as that bar.
-    void cabinetBacked;
     const panel = document.createElement('div');
     panel.className = 'cabinet-row-menu__panel';
-
-    const checkInBtn = document.createElement('button');
-    checkInBtn.type = 'button';
-    checkInBtn.className = 'cabinet-row-menu__action';
-    checkInBtn.textContent = 'Check In';
-    checkInBtn.addEventListener('click', function (event) {
-      event.stopPropagation();
-      menu.classList.remove('is-open');
-      requestCheckInCustomerFile(record);
-    });
-    panel.appendChild(checkInBtn);
 
     const openTlsBtn = document.createElement('button');
     openTlsBtn.type = 'button';

@@ -108,7 +108,7 @@ to use it."
   not coming back.)
 - **Dot and text size**, behind the Data panel's collapse arrow.
 - **Stats pill size**, behind the sliders icon in Topo.
-- **Send to File Cabinet and Check In**, inside the three-dot menu.
+- ~~**Send to File Cabinet and Check In**, inside the three-dot menu.~~ Check In is a visible row action on Customer Files (same pattern as Check Out).
 
 ## Initial Visit — shipped (branch `cursor/initial-visit-2ac5`)
 
