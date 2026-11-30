@@ -260,6 +260,15 @@ function mediaRefsFromDistress(payload, notes) {
   });
   pushPhotoCollection(refs, notes, 'distress.json', payload.unassignedPhotos, 'unassigned-photo', 'Unassigned photo');
   pushPhotoCollection(refs, notes, 'distress.json', payload.generalPhotos, 'general-photo', 'General photo');
+  considerMedia(
+    refs,
+    notes,
+    'distress.json',
+    payload.fieldCheckpointMediaId,
+    'distress-checkpoint',
+    'Distress Survey field checkpoint',
+    '',
+  );
   return refs;
 }
 

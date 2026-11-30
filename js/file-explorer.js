@@ -188,7 +188,7 @@
 
   function groupIdFor(purpose) {
     if (purpose === 'plan') return 'plans';
-    if (purpose === 'distress-photo') return 'distress';
+    if (purpose === 'distress-photo' || purpose === 'distress-checkpoint') return 'distress';
     if (purpose === 'job-walk-video' || purpose === 'job-walk-audio') return 'job-walk-videos';
     if (purpose === 'unassigned-photo' || purpose === 'general-photo') return 'other-photos';
     if (purpose === 'floor-pdf' || purpose === 'floor-figure') return 'floor';
@@ -199,7 +199,7 @@
   }
 
   function purposeRank(purpose) {
-    if (purpose === 'floor-pdf' || purpose === 'distress-photo' || purpose === 'plan' || purpose === 'diagnostics-figure') return 0;
+    if (purpose === 'floor-pdf' || purpose === 'distress-photo' || purpose === 'distress-checkpoint' || purpose === 'plan' || purpose === 'diagnostics-figure') return 0;
     if (purpose === 'floor-figure' || purpose === 'quick-capture' || purpose === 'report-overview') return 1;
     return 2;
   }

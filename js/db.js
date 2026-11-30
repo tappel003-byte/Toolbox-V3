@@ -242,6 +242,14 @@ function recoveryPdfIds(record) {
   return ids;
 }
 
+function distressCheckpointMediaIds(record) {
+  const distress = record && record.distress ? record.distress : {};
+  const id = distress.fieldCheckpointMediaId;
+  if (typeof id !== 'string' || id.indexOf('dsrec_') !== 0) return [];
+  if (id.indexOf('/') !== -1 || id.indexOf('\\') !== -1 || id.indexOf('..') !== -1) return [];
+  return [id];
+}
+
 function deleteDistressMedia(ids) {
   const unique = Array.from(new Set(ids || []));
   if (!unique.length) return Promise.resolve(0);
@@ -292,7 +300,10 @@ function removeLocalWorkingCopy(records) {
   const list = (records || []).filter((record) => record && record.id);
   if (!list.length) return Promise.resolve({ deletedCount: 0, mediaDeletedCount: 0 });
   const planIds = Array.from(new Set(
-    list.flatMap(planMediaIds).concat(list.flatMap(recoveryPdfIds)).concat(list.flatMap(diagnosticsFigureIds))
+    list.flatMap(planMediaIds)
+      .concat(list.flatMap(recoveryPdfIds))
+      .concat(list.flatMap(diagnosticsFigureIds))
+      .concat(list.flatMap(distressCheckpointMediaIds))
   ));
   const photoIds = Array.from(new Set(list.flatMap(distressPhotoIds)));
 

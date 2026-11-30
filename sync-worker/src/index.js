@@ -435,6 +435,9 @@ function mediaIdsFromDistressComponent(distress) {
     const id = item && item.id;
     if (safeMediaId(id) && id.indexOf('ph_') === 0) ids.push(id);
   });
+  // Deliberate-Save field checkpoint (Toolbox media, dsrec_*) — recovery only.
+  const checkpointId = distress && distress.fieldCheckpointMediaId;
+  if (safeMediaId(checkpointId) && checkpointId.indexOf('dsrec_') === 0) ids.push(checkpointId);
   return ids;
 }
 

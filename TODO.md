@@ -310,9 +310,10 @@ completed." Things land here until Report Builder is finished.
 
 ## Open elsewhere
 
-- **The Distress field checkpoint.** Floor Survey has one — its recovery PDF.
-  Distress follows the same principle and has nothing built. Deliberately
-  outside the sync foundation; still outstanding.
+- ~~**The Distress field checkpoint.**~~ Built: deliberate Save in integrated
+  Distress writes one replace-in-place recovery snapshot (`dsrec_*`), same
+  ordering as Floor’s recovery PDF. Capture flow unchanged. A person-facing
+  Distress survey picture/PDF for Explorer remains a separate slice.
 - ~~**Take Over**~~ — built Oct 22, in File Explorer. The post-release
   **Remove From This Device / Keep Local Copy / Archive as Revision** choice is
   still parked on purpose by `MILESTONE.md`.
