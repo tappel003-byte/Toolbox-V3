@@ -344,7 +344,7 @@ if (fr) {
   );
 }
 
-// ------------------------------------- a level with no layer offers nothing
+// ---------------------- a level with no layer still names the Floor path
 const bare = await page.evaluate(async () => {
   const id = 'cl-bare';
   const rec = window.ToolboxApp.blankCustomerFile(id);
@@ -373,16 +373,30 @@ const fr2 = page.frames().find((f) => /distress-survey\/survey\.html/.test(f.url
 if (fr2) {
   await fr2.waitForSelector('body.host-mode #stage', { timeout: 15000 }).catch(() => {});
   await new Promise((r) => setTimeout(r, 1000));
-  const none = await fr2.evaluate(() => ({
-    pillHidden: document.getElementById('layerPill').getBoundingClientRect().width === 0,
-    rowHidden: document.getElementById('levelPill').getBoundingClientRect().height === 0,
-    contourDrawn: !!document.getElementById('contourLayerImage'),
-    planVisible: (document.getElementById('planLayerImage') || {}).getAttribute
-      ? document.getElementById('planLayerImage').getAttribute('visibility') !== 'hidden'
-      : false,
-  }));
-  check('No layer, no pill', none.pillHidden && !none.contourDrawn);
-  check('And no empty row either', none.rowHidden);
+  const none = await fr2.evaluate(() => {
+    const pill = document.getElementById('layerPill');
+    const label = document.getElementById('layerPillLabel');
+    const note = (document.querySelector('#layerPillMenu .lp-note') || {}).textContent || '';
+    return {
+      pillVisible: !!(pill && pill.getBoundingClientRect().width > 0),
+      hintClass: !!(pill && pill.classList.contains('lp-hint')),
+      label: label ? label.textContent : '',
+      note: note,
+      contourDrawn: !!document.getElementById('contourLayerImage'),
+      planVisible: (document.getElementById('planLayerImage') || {}).getAttribute
+        ? document.getElementById('planLayerImage').getAttribute('visibility') !== 'hidden'
+        : false,
+      layerChoices: document.querySelectorAll('#layerPillMenu button[data-layer-view]').length,
+    };
+  });
+  check('No layer still shows the layers seat', none.pillVisible && !none.contourDrawn);
+  check('It reads as a path cue, not a working switch', none.hintClass && /No contour yet/.test(none.label), none.label);
+  check(
+    'The cue names Floor Survey B&W Send',
+    /Floor Survey/i.test(none.note) && /B&W/i.test(none.note) && /Send to Distress/i.test(none.note),
+    none.note,
+  );
+  check('No Plan / Plan + contour choices until a contour exists', none.layerChoices === 0, String(none.layerChoices));
   check('The plan is showing as always', none.planVisible);
 }
 
