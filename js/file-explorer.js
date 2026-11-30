@@ -170,6 +170,22 @@
     return /\.json$/i.test(key.slice(prefix.length));
   }
 
+  /**
+   * Cabinet index and Trash are plumbing, not documents.
+   *
+   * They already sit behind Technical details with the other record files.
+   * What was wrong is treating them as things to Open — they are how the
+   * Cabinet finds a job and how Trash is recorded, not a survey or a report.
+   * Download and the storage key stay; Open does not.
+   */
+  function isCabinetPlumbing(row, id) {
+    const key = String((row && row.key) || '');
+    const prefix = 'cf/' + id + '/';
+    if (key.indexOf(prefix) !== 0) return false;
+    const leaf = key.slice(prefix.length);
+    return leaf === 'index.json' || leaf === 'trash.json';
+  }
+
   function groupIdFor(purpose) {
     if (purpose === 'plan') return 'plans';
     if (purpose === 'distress-photo') return 'distress';
@@ -2763,14 +2779,18 @@
       const actions = document.createElement('div');
       actions.className = 'explorer-row__actions';
       if (row && !row.missing) {
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.className = 'btn btn--secondary';
-        open.textContent = 'Open';
-        open.addEventListener('click', function () {
-          openObject(id, key, info.label, preview, showNotice);
-        });
-        actions.appendChild(open);
+        // Index and Trash are not documents — no Open. Keys stay under
+        // Technical details; Download still hands over the bytes.
+        if (!isCabinetPlumbing(row, id)) {
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.className = 'btn btn--secondary';
+          open.textContent = 'Open';
+          open.addEventListener('click', function () {
+            openObject(id, key, info.label, preview, showNotice);
+          });
+          actions.appendChild(open);
+        }
         const download = document.createElement('button');
         download.type = 'button';
         download.className = 'btn btn--secondary';
