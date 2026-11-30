@@ -68,8 +68,10 @@ Not built, and why:
 - **PDFs and the CSV written at filing time.** Today they are built when the
   copy is taken. `DECISIONS.md` records that *when* they are built is not
   decided.
-- **A PDF of the Distress Survey.** Toolbox does not produce one. The copy
-  says so rather than leaving the line out.
+- **A PDF of the Distress Survey.** Not built. The recovery copy now draws a
+  **picture** of each level (plan with numbered pins) when the copy is taken —
+  Tim's "picture before a PDF" stand-in. A finished Distress PDF is still not
+  produced.
 
 ## What the drawings assume
 

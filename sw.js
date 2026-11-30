@@ -15,7 +15,7 @@
 // sw.js file's own bytes change; a precached static asset edited without
 // bumping this stays served from the stale cache indefinitely on already
 // installed devices, invisibly, no matter how many times it's redeployed.
-const CACHE_NAME = 'toolbox-shell-v523';
+const CACHE_NAME = 'toolbox-shell-v524';
 const OFFLINE_DOCUMENT = '/index.html';
 /** PWA start_url is "/" — must resolve offline to the same shell as index.html. */
 const OFFLINE_ROOT = '/';
@@ -56,6 +56,7 @@ const STATIC_SHELL = [
   '/js/diagnostics.js',
   '/js/sync.js',
   '/js/explorer-summary.js',
+  '/js/explorer-distress-picture.js',
   '/js/explorer-archive.js',
   '/js/explorer-map.js',
   '/js/file-explorer.js',
