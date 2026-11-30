@@ -380,6 +380,11 @@
   .lp-layers .lp-menu button.active{background:var(--accent-soft);color:var(--accent)}
   .lp-layers .lp-menu button:active{background:var(--line)}
   .lp-layers .lp-note{padding:4px 12px 6px;font-size:10px;color:var(--muted);line-height:1.3}
+  /* Findability when this level has no contour yet: same seat as the real
+     layers pill, muted so it reads as a cue rather than a working control. */
+  .lp-layers.lp-hint > button{
+    color:var(--muted);font-weight:500;border-style:dashed;background:transparent}
+  .lp-layers.lp-hint .lp-caret{opacity:.7}
   /* Both pills set their own display, which beats the hidden attribute on its
      own -- a one-level job showed an empty "Level" button next to the layers
      pill. */
@@ -7597,11 +7602,14 @@ function refreshLayerPill() {
   const levelBtn = document.getElementById('levelPillBtn');
   if (!row || !pill || !label || !menu) return;
   const hasLayer = !!(HOST_MODE && project && project.contourLayer && project.contourLayer.dataUrl);
-  pill.hidden = !hasLayer;
-  if (!hasLayer) {
-    pill.classList.remove('open');
-    menu.innerHTML = '';
-  } else {
+  // Findability (Tim authorized, Nov 29 2026): when no contour exists yet,
+  // keep the layers seat visible with a muted cue naming the Floor → Distress
+  // path. The working Plan / Plan + contour control still appears only once a
+  // contour is on the level — Send placement and capture flow are unchanged.
+  const showPathHint = !!(HOST_MODE && !hasLayer);
+  pill.hidden = !(hasLayer || showPathHint);
+  pill.classList.toggle('lp-hint', showPathHint);
+  if (hasLayer) {
     const view = hostLayerView();
     label.textContent = LAYER_VIEW_LABELS[view] || 'Plan';
     const drawn = hostContourDrawnLine();
@@ -7609,9 +7617,16 @@ function refreshLayerPill() {
       const active = key === view ? ' active' : '';
       return `<button type="button" role="option" class="${active.trim()}" data-layer-view="${key}">${LAYER_VIEW_LABELS[key]}</button>`;
     }).join('') + (drawn ? `<p class="lp-note">${escapeHtml(drawn)}</p>` : '');
+  } else if (showPathHint) {
+    label.textContent = 'No contour yet';
+    menu.innerHTML =
+      '<p class="lp-note">Floor Survey can send a B&amp;W contour under these pins: Contours → Mode: B&amp;W lines → Send to Distress Survey.</p>';
+  } else {
+    pill.classList.remove('open');
+    menu.innerHTML = '';
   }
-  // The row carries the level button, the layers pill, or both.
-  const needRow = (levelBtn && !levelBtn.hidden) || hasLayer;
+  // The row carries the level button, the layers pill (or its path cue), or both.
+  const needRow = (levelBtn && !levelBtn.hidden) || hasLayer || showPathHint;
   row.hidden = !needRow;
   if (!needRow) row.classList.remove('open');
 }
