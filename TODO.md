@@ -97,9 +97,10 @@ Built, working, and findable only by being told. Tim, on the contour layer:
 "it almost feels like now it's inside information and only I'm gonna know how
 to use it."
 
-- **The contour layer.** Send only appears when the drawing is in
-  black-and-white contour; the layers pill in Distress stays hidden until a
-  contour exists.
+- ~~**The contour layer.**~~ Findability cues shipped (Tim authorized Nov 29,
+  2026): Floor Contours Display names B&W → Send when not on B&W; Distress keeps
+  a muted “No contour yet” seat that names the same path. Send placement and
+  capture flow unchanged.
 - **The rail is editable.** Nothing says so; you have to click it and find out.
 - **Views on a floor sheet.** Add view and This slide only are in the rail;
   nothing on the sheet says they exist. (The two locks this line used to name,

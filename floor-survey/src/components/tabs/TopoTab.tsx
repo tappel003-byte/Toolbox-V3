@@ -1778,67 +1778,86 @@ export function TopoTab({
                         checked={resolved.showPlan}
                         onChange={(v) => update({ showPlan: v })}
                       />
-                      {allowContourLayer && resolved.mode === "contour-bw" && (
+                      {/*
+                        Findability (Tim authorized, Nov 29 2026): Send still
+                        appears only on B&W — that placement stays decided —
+                        but Contours Display always names the path so Lee is
+                        not left guessing why the button is missing.
+                      */}
+                      {allowContourLayer && (
                         <div className="border-t pt-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            className="h-10 w-full text-xs"
-                            disabled={layerState === "working"}
-                            onClick={async () => {
-                              setLayerState("working");
-                              setLayerMessage("");
-                              try {
-                                const [{ composeContourLayer }, { persistContourLayer }] =
-                                  await Promise.all([
-                                    import("@/lib/contour-layer"),
-                                    import("@/lib/db"),
-                                  ]);
-                                const drawn = await composeContourLayer({
-                                  floor,
-                                  points,
-                                  settings: resolved,
-                                  areaId: selectedAreaId,
-                                });
-                                if (!drawn) {
-                                  setLayerState("failed");
-                                  setLayerMessage(
-                                    "No contours to send yet — this level needs a closed boundary with readings inside it.",
-                                  );
-                                  return;
-                                }
-                                await persistContourLayer(floor.id, drawn.dataUrl, {
-                                  areaName: drawn.areaName,
-                                  width: drawn.extent.w,
-                                  height: drawn.extent.h,
-                                  pointCount: drawn.pointCount,
-                                  surfaceSig: drawn.surfaceSig,
-                                });
-                                setLayerState("done");
-                                setLayerMessage(
-                                  `Sent ${drawn.areaName}. Distress Survey can show the pins on it.`,
-                                );
-                              } catch (err) {
-                                setLayerState("failed");
-                                setLayerMessage(
-                                  (err as Error)?.message ||
-                                    "Could not send the contour to Distress Survey.",
-                                );
-                              }
-                            }}
-                          >
-                            {layerState === "working" ? "Sending…" : "Send to Distress Survey"}
-                          </Button>
-                          {layerMessage && (
-                            <p
-                              className={
-                                "mt-1 text-[10px] leading-tight " +
-                                (layerState === "failed"
-                                  ? "text-destructive"
-                                  : "text-muted-foreground")
-                              }
-                            >
-                              {layerMessage}
+                          {resolved.mode === "contour-bw" ? (
+                            <>
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-10 w-full text-xs"
+                                disabled={layerState === "working"}
+                                onClick={async () => {
+                                  setLayerState("working");
+                                  setLayerMessage("");
+                                  try {
+                                    const [
+                                      { composeContourLayer },
+                                      { persistContourLayer },
+                                    ] = await Promise.all([
+                                      import("@/lib/contour-layer"),
+                                      import("@/lib/db"),
+                                    ]);
+                                    const drawn = await composeContourLayer({
+                                      floor,
+                                      points,
+                                      settings: resolved,
+                                      areaId: selectedAreaId,
+                                    });
+                                    if (!drawn) {
+                                      setLayerState("failed");
+                                      setLayerMessage(
+                                        "No contours to send yet — this level needs a closed boundary with readings inside it.",
+                                      );
+                                      return;
+                                    }
+                                    await persistContourLayer(floor.id, drawn.dataUrl, {
+                                      areaName: drawn.areaName,
+                                      width: drawn.extent.w,
+                                      height: drawn.extent.h,
+                                      pointCount: drawn.pointCount,
+                                      surfaceSig: drawn.surfaceSig,
+                                    });
+                                    setLayerState("done");
+                                    setLayerMessage(
+                                      `Sent ${drawn.areaName}. Distress Survey can show the pins on it.`,
+                                    );
+                                  } catch (err) {
+                                    setLayerState("failed");
+                                    setLayerMessage(
+                                      (err as Error)?.message ||
+                                        "Could not send the contour to Distress Survey.",
+                                    );
+                                  }
+                                }}
+                              >
+                                {layerState === "working"
+                                  ? "Sending…"
+                                  : "Send to Distress Survey"}
+                              </Button>
+                              {layerMessage && (
+                                <p
+                                  className={
+                                    "mt-1 text-[10px] leading-tight " +
+                                    (layerState === "failed"
+                                      ? "text-destructive"
+                                      : "text-muted-foreground")
+                                  }
+                                >
+                                  {layerMessage}
+                                </p>
+                              )}
+                            </>
+                          ) : (
+                            <p className="text-[10px] leading-tight text-muted-foreground">
+                              Switch Mode to B&W lines to send this contour under
+                              Distress Survey pins.
                             </p>
                           )}
                         </div>
