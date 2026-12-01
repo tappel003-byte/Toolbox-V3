@@ -800,6 +800,16 @@ Tim: "The first question is, are you done taking readings, yes or no? If it's no
 
 ---
 
+## Floor sheet title follows the boundary's name (FIXED Tim, Dec 2, 2026)
+
+Calvert Figure 1: the boundary was named "Main Floor" after the report was assembled. The readings list showed it; the title block still said "Floor Level Survey / Floor Plan", because a whole-level sheet stored the level's name when it was assembled and never took the boundary's.
+
+- A whole-level sheet over one boundary shows that boundary's live name in the title block. Several boundaries together stay "Combined".
+- On open, the stored sheet title, contents line and rail label for such a sheet are brought up to the boundary's name too, but only when the stored name is the level's own generated one. A name that was typed over is left alone.
+- Test: `tests/report-title-follows-boundary-name.mjs`.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

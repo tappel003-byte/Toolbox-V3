@@ -2850,8 +2850,18 @@
     var stats = page.type === 'floor' && meta.imported
       ? (live && live.length ? live : (Array.isArray(ev.stats) ? ev.stats.filter(Boolean) : []))
       : [];
+    // A whole-level sheet over ONE boundary takes that boundary's live name.
+    // It was stored as the level's name ("Floor Plan") when the report was first
+    // assembled, so a boundary named afterwards -- "Main Floor" -- reached the
+    // readings list but never the drawing title (Tim, Dec 2, 2026, Calvert
+    // Figure 1). Several boundaries together stay "Combined".
+    var liveOne = stats.length === 1 && stats[0] && typeof stats[0].name === 'string'
+      ? stats[0].name.trim() : '';
+    var liveOneIsNamed = !!liveOne && !/^boundary\s*\d*$/i.test(liveOne) && liveOne.toLowerCase() !== 'legacy';
     var scopeTitle = meta.scope === 'all'
-      ? (meta.scopeTitle || 'Combined')
+      ? ((liveOneIsNamed && !isCombinedScopeTitle(meta.scopeTitle))
+        ? liveOne
+        : (meta.scopeTitle || 'Combined'))
       : ((stats.length === 1 && stats[0].name) || meta.scopeTitle || meta.levelName || '');
     var title;
     if (page.type === 'floor') {
@@ -3524,6 +3534,24 @@
         next = { scope: 'area', areaId: namedFromScope.id };
       }
       if (next && applyFloorScope(meta, next)) changed = true;
+
+      // A whole-level sheet whose single boundary was named after the report was
+      // assembled still carries the level's name in its titles. Bring the stored
+      // titles (sheet, contents, rail label) up to the boundary's name so every
+      // place agrees. Only when the stored name is the level's own generated one.
+      if ((meta.scope || 'all') === 'all' && !meta.areaId && areas.length === 1 &&
+          !isCombinedScopeTitle(meta.scopeTitle)) {
+        var onlyName = String(areas[0].name || '').trim();
+        var storedName = String(meta.scopeTitle || '').trim();
+        var levelOwn = String(meta.levelName || '').trim();
+        if (onlyName && storedName !== onlyName && (!storedName || storedName === levelOwn)) {
+          meta.scopeTitle = onlyName;
+          page.title = 'Floor Level Survey — ' + onlyName;
+          page.tocTitle = page.title;
+          page.railLabel = 'Floor · ' + onlyName;
+          changed = true;
+        }
+      }
 
       if (Array.isArray(meta.views)) {
         var soleView = meta.views.length === 1;
