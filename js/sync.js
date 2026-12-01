@@ -1839,11 +1839,39 @@
    * Nothing is released and nothing is removed from this device until the
    * Cabinet copy has been verified complete.
    */
+  /**
+   * Job Walk videos this device holds that the Cabinet does not have. Videos
+   * upload only on the Job Walk button (Tim, Nov 9, 2026), and Check In clears
+   * this device's copy afterwards -- so a video never uploaded would be deleted
+   * with nothing anywhere to bring it back.
+   */
+  async function jobWalkVideosOnlyOnThisDevice(record) {
+    const walk = record && record.distress && record.distress.jobWalk;
+    const videos = walk && Array.isArray(walk.videos) ? walk.videos : [];
+    const stranded = [];
+    for (let i = 0; i < videos.length; i++) {
+      const clip = videos[i];
+      if (!clip || typeof clip.id !== 'string' || clip.cabinetUploadedAt) continue;
+      const local = await getLocalMedia(clip.id, 'distress');
+      if (local != null && local !== '') stranded.push(clip.id);
+    }
+    return stranded;
+  }
+
   async function checkInCustomerFile(id) {
     if (!id) throw new SyncError('sync', 'Customer File id required.');
     const record = await window.ToolboxDB.getCustomerFile(id);
     if (!record || record.deletedAt) {
       throw new SyncError('sync', 'Customer File is not available on this device.');
+    }
+    const strandedVideos = await jobWalkVideosOnlyOnThisDevice(record);
+    if (strandedVideos.length) {
+      throw new SyncError('incomplete',
+        (strandedVideos.length === 1
+          ? '1 Job Walk video has'
+          : strandedVideos.length + ' Job Walk videos have') +
+        ' not been uploaded to the File Cabinet, and Check In removes this device\'s copy. ' +
+        'Upload the video in Job Walk, then Check In again. Nothing on this device has been changed.');
     }
     if (record.cabinetTrashRequestedAt) {
       throw new SyncError('sync', 'This Customer File is waiting to move to File Cabinet Trash.');
