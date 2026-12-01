@@ -23,7 +23,7 @@ type Props = {
   undoEnabled?: boolean;
   redoEnabled?: boolean;
   onSave?: () => void | Promise<void>;
-  /** Done taking points on this level: saves, and files the contour. */
+  /** Done taking points on this level: opens the close-out sheet. */
   onDone?: () => void | Promise<void>;
   doneBusy?: boolean;
   saving?: boolean;
@@ -174,7 +174,7 @@ export function AppTopBar({
             disabled={doneBusy || saving}
             className="inline-flex items-center justify-center h-7 shrink-0 rounded-full border border-emerald-700/40 bg-emerald-50 px-3 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-40"
             aria-label="Done taking points"
-            title="Done taking points — saves and draws the contour"
+            title="Done taking points — opens the close-out"
             aria-busy={doneBusy}
             data-floor-done
           >

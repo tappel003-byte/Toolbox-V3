@@ -239,7 +239,13 @@ async function clickDone() {
     });
     obs.observe(el, { attributes: true, attributeFilter: ['data-save-status', 'data-save-tone'] });
   });
+  // Done opens the close-out sheet: "Are you done taking readings?" Yes, then
+  // Finish with the contour answered Yes (the default).
   await page.click('[data-floor-done]');
+  await page.waitForSelector('[data-closeout-yes]');
+  await page.click('[data-closeout-yes]');
+  await page.waitForSelector('[data-closeout-finish]');
+  await page.click('[data-closeout-finish]');
   await page.waitForFunction(() => window.__doneResult && window.__doneResult.status, { timeout: 25000 });
   return page.evaluate(() => window.__doneResult);
 }
@@ -486,7 +492,8 @@ const second = await clickSave();
 const replaced = await recoveryRecord();
 check(
   'Second Save replaces the recovery PDF',
-  second.status === 'Saved · Recovery PDF updated.' &&
+  // A contour already sent is redrawn when the readings changed, and Save says so.
+  /^Saved · Recovery PDF updated(\. | · Contour redrawn\.)$/.test(second.status.endsWith('.') ? second.status : second.status + '.') &&
     // Replaced, not accumulated: still exactly one, and the old object is
     // gone rather than left behind as Save 1 / Save 2.
     replaced.recoveryKeys.length === 1 &&

@@ -788,6 +788,18 @@ Haddow Figure 1: View source showed Main Floor in the editor, and Print/PDF drew
 
 ---
 
+## Floor Survey: Done opens a close-out sheet (DECIDED Tim, Dec 1, 2026)
+
+Tim: "The first question is, are you done taking readings, yes or no? If it's no, then it goes back to taking readings. It means that someone pushed the button wrong." Done used to save and send the black-and-white contour straight away, and nothing said it did. A named change to the integrated capture app under the Oct 4 rule; the disk stays plain Save.
+
+- Done opens a sheet. Question one: "Are you done taking readings?" **No** closes it and changes nothing.
+- **Yes** shows the rest, as yes / no buttons, not toggles: **Save all readings** (the same save as the disk — readings and the recovery PDF — and a checkmark with the time once it really finished), **send the black-and-white contours to Distress Survey** (Yes by default), and when the level has more than one named boundary, **which one** (All boundaries, or one by name; a level that already carries a contour starts on its boundary). A missing survey date is flagged on the sheet.
+- **Finish** saves, then sends only if the answer is Yes, and says what it did. A save that does not finish stops everything and says so.
+- It closes out the level on screen. Each level gets its own Done.
+- Tests: `tests/floor-survey-closeout.mjs`; `tests/floor-survey-recovery-pdf.mjs` updated to go through the sheet.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

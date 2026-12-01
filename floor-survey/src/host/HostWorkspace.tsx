@@ -24,6 +24,7 @@ import { ReviewTab } from "@/components/tabs/ReviewTab";
 import { TopoTab } from "@/components/tabs/TopoTab";
 import { AppTopBar, isRealSurveyDate } from "@/components/chrome/AppTopBar";
 import { SurveyDateBar } from "@/components/chrome/SurveyDateBar";
+import { CloseoutSheet, type CloseoutArea } from "@/components/chrome/CloseoutSheet";
 import { ModeToggle } from "@/components/chrome/ModeToggle";
 import { DataPointsPanel } from "@/components/DataPointsPanel";
 import { StatsChip } from "@/components/chrome/StatsChip";
@@ -302,7 +303,12 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
   }, []);
   const doneLock = useRef(false);
   const [doneBusy, setDoneBusy] = useState(false);
+  const [closeoutOpen, setCloseoutOpen] = useState(false);
+  // Whether the last Save went all the way through. The close-out sheet reads it
+  // so it only shows a checkmark for a save that really finished.
+  const lastSaveOk = useRef(false);
   const handleSave = useCallback(async () => {
+    lastSaveOk.current = false;
     if (saveLock.current || !activeFloor) return;
     saveLock.current = true;
     if (saveTimer.current) window.clearTimeout(saveTimer.current);
@@ -371,6 +377,7 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
       redrawn ? "Saved · Recovery PDF updated · Contour redrawn." : "Saved · Recovery PDF updated.",
       "ok",
     );
+    lastSaveOk.current = true;
     setSaving(false);
     saveLock.current = false;
   }, [activeFloor, points, settings, showSaveStatus]);
@@ -398,49 +405,93 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
    * drainage" -- is not quietly replaced by a combined one. A level with no
    * layer yet gets all of its boundaries.
    */
-  const handleDone = useCallback(async () => {
+  /**
+   * Done opens the close-out sheet; nothing is saved or sent until it says so.
+   * Finish carries out the answers: it saves (the same Save as the disk) and,
+   * when asked, files the black-and-white contour on the level.
+   */
+  const handleDone = useCallback(() => {
     if (doneLock.current || !activeFloor) return;
-    doneLock.current = true;
-    setDoneBusy(true);
-    try {
-      await handleSave();
-      const [{ composeContourLayer }, { persistContourLayer, readContourLayer }] =
-        await Promise.all([import("@/lib/contour-layer"), import("@/lib/db")]);
-      const held = await readContourLayer(activeFloor.id).catch(() => null);
-      const areas = Array.isArray(activeFloor.areas) ? activeFloor.areas : [];
-      const keptArea = held && held.areaName
-        ? areas.find((area) => area && area.name === held.areaName)
-        : null;
-      const drawn = await composeContourLayer({
-        floor: activeFloor,
-        points,
-        settings,
-        areaId: keptArea ? keptArea.id : null,
-      });
-      if (!drawn) {
-        // Saying nothing here looks exactly like working.
-        showSaveStatus(
-          "Saved · no contour yet — this level needs a closed boundary with readings inside it.",
-          "err",
-        );
-        return;
+    setCloseoutOpen(true);
+  }, [activeFloor]);
+
+  const closeoutAreas: CloseoutArea[] = useMemo(
+    () =>
+      (Array.isArray(activeFloor?.areas) ? activeFloor!.areas! : [])
+        .filter((a) => a && a.id && a.name && a.id !== "legacy" && Array.isArray(a.polygon) && a.polygon.length >= 3)
+        .map((a) => ({ id: a.id, name: a.name })),
+    [activeFloor],
+  );
+  const [heldAreaId, setHeldAreaId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!closeoutOpen || !activeFloor) return;
+    let alive = true;
+    import("@/lib/db")
+      .then(({ readContourLayer }) => readContourLayer(activeFloor.id))
+      .then((held) => {
+        if (!alive) return;
+        const hit = held && held.areaName
+          ? closeoutAreas.find((a) => a.name === held.areaName)
+          : null;
+        setHeldAreaId(hit ? hit.id : null);
+      })
+      .catch(() => { if (alive) setHeldAreaId(null); });
+    return () => { alive = false; };
+  }, [closeoutOpen, activeFloor, closeoutAreas]);
+
+  const handleCloseoutSaveAll = useCallback(async () => {
+    await handleSave();
+    return lastSaveOk.current;
+  }, [handleSave]);
+
+  const handleCloseoutFinish = useCallback(
+    async ({ send, areaId }: { send: boolean; areaId: string | null }) => {
+      if (doneLock.current || !activeFloor) return { ok: false, message: "Nothing to finish." };
+      doneLock.current = true;
+      setDoneBusy(true);
+      try {
+        await handleSave();
+        if (!lastSaveOk.current) {
+          return { ok: false, message: "Save did not finish, so nothing was marked done." };
+        }
+        if (!send) {
+          showSaveStatus("Done · saved.", "ok");
+          return { ok: true, message: "" };
+        }
+        const [{ composeContourLayer }, { persistContourLayer }] =
+          await Promise.all([import("@/lib/contour-layer"), import("@/lib/db")]);
+        const drawn = await composeContourLayer({
+          floor: activeFloor,
+          points,
+          settings,
+          areaId,
+        });
+        if (!drawn) {
+          // Saying nothing here looks exactly like working.
+          return {
+            ok: false,
+            message: "Saved, but there is no contour to send yet. This level needs a closed boundary with readings inside it.",
+          };
+        }
+        await persistContourLayer(activeFloor.id, drawn.dataUrl, {
+          areaName: drawn.areaName,
+          width: drawn.extent.w,
+          height: drawn.extent.h,
+          pointCount: drawn.pointCount,
+          surfaceSig: drawn.surfaceSig,
+        });
+        showSaveStatus(`Done · ${drawn.areaName} contour sent.`, "ok");
+        return { ok: true, message: "" };
+      } catch (err) {
+        console.error(err);
+        return { ok: false, message: "Saved, but the contour could not be drawn." };
+      } finally {
+        setDoneBusy(false);
+        doneLock.current = false;
       }
-      await persistContourLayer(activeFloor.id, drawn.dataUrl, {
-        areaName: drawn.areaName,
-        width: drawn.extent.w,
-        height: drawn.extent.h,
-        pointCount: drawn.pointCount,
-        surfaceSig: drawn.surfaceSig,
-      });
-      showSaveStatus(`Done · ${drawn.areaName} contour sent.`, "ok");
-    } catch (err) {
-      console.error(err);
-      showSaveStatus("Saved · contour not drawn", "err");
-    } finally {
-      setDoneBusy(false);
-      doneLock.current = false;
-    }
-  }, [activeFloor, points, settings, handleSave, showSaveStatus]);
+    },
+    [activeFloor, points, settings, handleSave, showSaveStatus],
+  );
   const handleFloorChange = useCallback((f: Floor) => {
     setFloors((prev) => prev.map((p) => (p.id === f.id ? f : p)));
   }, []);
@@ -528,6 +579,18 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
         saving={saving}
         saveStatus={saveStatus}
         saveTone={saveTone}
+      />
+
+      <CloseoutSheet
+        open={closeoutOpen}
+        onClose={() => setCloseoutOpen(false)}
+        levelName={activeFloor.name || "This level"}
+        surveyDate={project.inspectionDate || ""}
+        onSetSurveyDate={handleSetSurveyDate}
+        areas={closeoutAreas}
+        heldAreaId={heldAreaId}
+        onSaveAll={handleCloseoutSaveAll}
+        onFinish={handleCloseoutFinish}
       />
 
       {/* Survey date still empty once the first point is down: one slim line, until it is set. */}
