@@ -779,6 +779,15 @@ Tests: `tests/report-main-floor-source-sticks.mjs`, plus neighbouring floor sour
 
 ---
 
+## Floor sheet source: a named boundary can carry the id "legacy" (FIXED Tim, Dec 1, 2026)
+
+Haddow Figure 1: View source showed Main Floor in the editor, and Print/PDF drew Combined (all three boundaries) under the Main Floor title. Cause: Floor Survey's first boundary keeps the id `legacy` even after the surveyor names it "Main Floor", and every Report Builder helper treated any `legacy` id as the synthetic whole-level boundary. The editor drew the area from its id; Print could not find it and fell back to Combined. Earlier fixes only repaired sheet identity, which was never the problem.
+
+- Only an unnamed or "Boundary N" area with id `legacy` is synthetic. A named one is a real boundary and `legacy` resolves to it.
+- Test: `tests/report-legacy-named-main-floor.mjs`.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

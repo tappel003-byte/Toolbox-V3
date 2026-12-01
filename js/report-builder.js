@@ -3338,6 +3338,22 @@
   }
 
   /**
+   * The id "legacy" is Floor Survey's id for the single outer boundary of a
+   * level that has no named areas, and that boundary is called "Boundary 1".
+   * It is NOT a name: a surveyor can also name the first boundary "Main Floor"
+   * and it keeps the id "legacy". Haddow (Tim, Dec 1, 2026): the editor drew
+   * Main Floor from that id, but every report helper treated id "legacy" as
+   * synthetic, so Print/Present could not find the boundary and drew Combined
+   * under the Main Floor title. Only an unnamed / "Boundary N" legacy area is
+   * synthetic.
+   */
+  function isSyntheticLegacyArea(area) {
+    if (!area || String(area.id) !== 'legacy') return false;
+    var name = String(area.name || '').trim();
+    return !name || /^boundary\s*\d+$/i.test(name);
+  }
+
+  /**
    * Named closed areas on a Floor Survey layer (never invents id "legacy").
    */
   function namedClosedAreasForCanvas(record, canvasId, epochId) {
@@ -3368,7 +3384,7 @@
     }
     if (!layer || !Array.isArray(layer.areas)) return [];
     return layer.areas.filter(function (area) {
-      return area && area.id && String(area.id) !== 'legacy' &&
+      return area && area.id && !isSyntheticLegacyArea(area) &&
         Array.isArray(area.polygon) && area.polygon.length >= 3;
     });
   }
@@ -3432,6 +3448,13 @@
     );
     if (!areas.length) {
       return { scope: 'all', areaId: null };
+    }
+    // A real, named boundary that kept the id "legacy" (Haddow: "Main Floor"):
+    // asking for "legacy" means exactly that boundary, whatever the title says.
+    for (var li = 0; li < areas.length; li += 1) {
+      if (areas[li] && String(areas[li].id) === 'legacy') {
+        return { scope: 'area', areaId: 'legacy' };
+      }
     }
     var scopeTitle = meta && meta.scopeTitle;
     if (isCombinedScopeTitle(scopeTitle)) {
