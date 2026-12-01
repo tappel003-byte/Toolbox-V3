@@ -1536,7 +1536,8 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
   padding: env(safe-area-inset-top, 0px) 18px 0;
   background: #061e31;
   border-bottom: 0;
-  box-shadow: 0 2px 8px rgba(4, 22, 37, 0.18);
+  /* No soft shadow — a blurred edge reads as the frosted wash Tim circled. */
+  box-shadow: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   isolation: isolate;
