@@ -1263,15 +1263,27 @@
         window.location.hash = '#/cabinet/trash';
       });
     }
+    // Newest first, by the date the row shows (survey date, else created).
+    // A row with no date goes last. Ties fall back to name, then address.
+    function cabinetEntrySortTime(entry) {
+      const text = String(cabinetIndexDateValue(entry) || '').trim();
+      if (!text) return -Infinity;
+      const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+      const at = day
+        ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime()
+        : Date.parse(text);
+      return Number.isFinite(at) ? at : -Infinity;
+    }
+
     function compareCabinetEntries(a, b) {
-      const addressA = String(a.propertyAddress || '').trim().toLocaleLowerCase();
-      const addressB = String(b.propertyAddress || '').trim().toLocaleLowerCase();
-      if (!addressA && addressB) return 1;
-      if (addressA && !addressB) return -1;
-      const byAddress = addressA.localeCompare(addressB);
-      if (byAddress) return byAddress;
-      return String(a.displayName || '').trim().toLocaleLowerCase()
+      const timeA = cabinetEntrySortTime(a);
+      const timeB = cabinetEntrySortTime(b);
+      if (timeA !== timeB) return timeA > timeB ? -1 : 1;
+      const byName = String(a.displayName || '').trim().toLocaleLowerCase()
         .localeCompare(String(b.displayName || '').trim().toLocaleLowerCase());
+      if (byName) return byName;
+      return String(a.propertyAddress || '').trim().toLocaleLowerCase()
+        .localeCompare(String(b.propertyAddress || '').trim().toLocaleLowerCase());
     }
 
     function applyCabinetBrowse(browse) {
@@ -1368,23 +1380,27 @@
     const index = document.createElement('div');
     index.className = 'cabinet-index';
 
+    // The name leads (Tim, Dec 1, 2026: "I think I know the names better"),
+    // the way File Explorer's rows do. Address, date and status sit under it.
+    const owner = document.createElement('span');
+    owner.className = 'cabinet-index__owner';
+    owner.textContent = cabinetIndexOwner(entry);
+
+    const sub = document.createElement('span');
+    sub.className = 'cabinet-index__sub';
+
     const address = document.createElement('span');
     address.className = 'cabinet-index__address';
     address.textContent = cabinetIndexAddress(entry);
     bindAddressMapsTap(address, entry.propertyAddress);
+    sub.appendChild(address);
 
     const meta = document.createElement('span');
     meta.className = 'cabinet-index__meta';
 
-    const owner = document.createElement('span');
-    owner.className = 'cabinet-index__owner';
-    owner.textContent = cabinetIndexOwner(entry);
-    meta.appendChild(owner);
-
     const dateValue = cabinetIndexDateValue(entry);
     const dateLabel = formatFieldWorkDate(dateValue);
     if (dateLabel) {
-      meta.appendChild(document.createTextNode(' · '));
       const date = document.createElement('time');
       date.className = 'cabinet-index__date';
       date.dateTime = dateValue;
@@ -1394,15 +1410,16 @@
 
     const statusLabel = cabinetIndexStatus(entry);
     if (statusLabel) {
-      meta.appendChild(document.createTextNode(' · '));
+      if (meta.childNodes.length) meta.appendChild(document.createTextNode(' · '));
       const status = document.createElement('span');
       status.className = 'cabinet-index__status';
       status.textContent = statusLabel;
       meta.appendChild(status);
     }
+    if (meta.childNodes.length) sub.appendChild(meta);
 
-    index.appendChild(address);
-    index.appendChild(meta);
+    index.appendChild(owner);
+    index.appendChild(sub);
     main.appendChild(index);
     row.classList.add('cabinet-row--index');
     row.appendChild(main);

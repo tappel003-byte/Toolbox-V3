@@ -389,7 +389,7 @@ try {
       };
     }
 
-    // Address-first compact rows. Dates come from fieldWorkDate or createdAt, not updatedAt.
+    // Name-first compact rows. Dates come from fieldWorkDate or createdAt, not updatedAt.
     report.rows = {
       alpha: rowSnapshot('cf-alpha'),
       beta: rowSnapshot('cf-beta'),
@@ -406,12 +406,28 @@ try {
       /not downloaded/i.test(report.rows.stranded.status) &&
       !/^On this device$/i.test(report.rows.stranded.status));
     report.strandedHasWayBack = !!strandedBtn && /Finish Check Out/i.test(strandedBtn.textContent);
-    report.addressPrimary = !!(report.rows.delta &&
-      report.rows.delta.address.indexOf('1246 Mountain Valley Rd') === 0 &&
-      report.rows.delta.owner === 'Nora Quinn');
-    report.ownerSecondary = !!(report.rows.alpha &&
+    report.namePrimary = !!(report.rows.delta &&
+      report.rows.delta.owner === 'Nora Quinn' &&
+      report.rows.delta.address.indexOf('1246 Mountain Valley Rd') === 0);
+    report.addressSecondary = !!(report.rows.alpha &&
       report.rows.alpha.address === '100 Alpha Ave' &&
       report.rows.alpha.owner === 'Alpha One');
+    // The name sits above the address inside each row.
+    const deltaShell = document.querySelector('.cabinet-row-shell--cloud[data-customer-file-id="cf-delta"]');
+    const deltaOwnerEl = deltaShell && deltaShell.querySelector('.cabinet-index__owner');
+    const deltaAddressEl = deltaShell && deltaShell.querySelector('.cabinet-index__address');
+    report.nameAboveAddress = !!(deltaOwnerEl && deltaAddressEl &&
+      deltaOwnerEl.getBoundingClientRect().bottom <= deltaAddressEl.getBoundingClientRect().top + 2);
+    // Newest first, by the date each row shows; a row with no date goes last.
+    report.rowTimes = Array.from(document.querySelectorAll('.cabinet-row--cloud')).map((row) => {
+      const t = row.querySelector('.cabinet-index__date');
+      const v = t ? t.getAttribute('datetime') : '';
+      const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || '');
+      const at = m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : Date.parse(v || '');
+      return Number.isFinite(at) ? at : -Infinity;
+    });
+    report.newestFirst = report.rowTimes.length >= 4 &&
+      report.rowTimes.every((at, i) => i === 0 || report.rowTimes[i - 1] >= at);
     report.deltaSurveyDate = report.rows.delta && report.rows.delta.dateTime === '2025-03-12';
     report.deltaNotUpdated = report.rows.delta &&
       report.rows.delta.date.indexOf('2026') === -1 &&
@@ -432,7 +448,7 @@ try {
       !document.querySelector('#cabinet-cloud-trash-move');
     report.noOnlineLocationLine = !document.querySelector('.cabinet-row--cloud .cabinet-row__location');
     const weights = report.rows.delta || {};
-    report.addressBolder = Number(weights.addressWeight) > Number(weights.ownerWeight);
+    report.nameBolder = Number(weights.ownerWeight) > Number(weights.addressWeight);
 
     // Name search
     const search = document.querySelector('#file-cabinet-search');
@@ -537,11 +553,13 @@ try {
       const alpha = document.querySelector('.cabinet-row-shell--cloud[data-customer-file-id="cf-alpha"]');
       const delta = document.querySelector('.cabinet-row-shell--cloud[data-customer-file-id="cf-delta"]');
       const alphaAddress = alpha && alpha.querySelector('.cabinet-index__address');
-      const alphaMeta = alpha && alpha.querySelector('.cabinet-index__meta');
+      const alphaOwner = alpha && alpha.querySelector('.cabinet-index__owner');
+      const alphaSub = alpha && alpha.querySelector('.cabinet-index__sub');
       const alphaButton = alpha && alpha.querySelector('.cabinet-checkout-btn');
       const deltaAddress = delta && delta.querySelector('.cabinet-index__address');
       const addrBox = alphaAddress ? alphaAddress.getBoundingClientRect() : null;
-      const metaBox = alphaMeta ? alphaMeta.getBoundingClientRect() : null;
+      const ownerBox = alphaOwner ? alphaOwner.getBoundingClientRect() : null;
+      const subBox = alphaSub ? alphaSub.getBoundingClientRect() : null;
       const alphaBtnBox = alphaButton ? alphaButton.getBoundingClientRect() : null;
       function overlaps(a, b) {
         if (!a || !b) return false;
@@ -595,8 +613,9 @@ try {
           };
         })(),
         betaBackground: betaRow ? getComputedStyle(betaRow).backgroundColor : '',
-        alphaButtonBelowAddress: !!(addrBox && alphaBtnBox && alphaBtnBox.top >= addrBox.bottom - 2),
-        alphaButtonBesideMeta: !!(metaBox && alphaBtnBox && alphaBtnBox.top < metaBox.bottom && alphaBtnBox.bottom > metaBox.top),
+        alphaNameAboveAddress: !!(ownerBox && addrBox && ownerBox.bottom <= addrBox.top + 2),
+        alphaButtonBesideText: !!(ownerBox && subBox && alphaBtnBox && alphaBtnBox.top < subBox.bottom && alphaBtnBox.bottom > ownerBox.top),
+        alphaNameClearOfButton: !overlaps(ownerBox, alphaBtnBox),
         alphaAddressClearOfButton: !overlaps(addrBox, alphaBtnBox),
         alphaAddressClipped: alphaAddress ? alphaAddress.scrollWidth > alphaAddress.clientWidth + 2 : true,
         deltaAddressClipped: deltaAddress ? deltaAddress.scrollWidth > deltaAddress.clientWidth + 2 : true,
@@ -619,7 +638,8 @@ try {
   check('search causes no component/media materialization', out.searchNoMaterialize && out.searchNoExtraNetwork, JSON.stringify(out));
   check('name search filters Cabinet rows', out.nameSearch, JSON.stringify(out));
   check('address search filters Cabinet rows', out.addressSearch, JSON.stringify(out));
-  check('address is the bold primary identifier', out.addressPrimary && out.ownerSecondary && out.addressBolder, JSON.stringify(out.rows));
+  check('name is the bold primary identifier, address under it', out.namePrimary && out.addressSecondary && out.nameBolder && out.nameAboveAddress, JSON.stringify(out.rows));
+  check('rows are newest first by the date shown', out.newestFirst, JSON.stringify(out.rowTimes));
   check('field-work date prefers stored survey date over created/updated clocks', out.deltaSurveyDate && out.deltaNotUpdated && out.alphaCreatedFallback, JSON.stringify(out.rows));
   check('search matches city, ZIP, mailing address, company, spouse, email, and phone', out.zipSearch && out.citySearch && out.mailingSearch && out.companySearch && out.spouseSearch && out.emailSearch && out.phoneSearch, JSON.stringify(out));
   check('normal availability is implied by Check Out; exceptional status remains', out.noRedundantAvailability && out.statusElsewhere && out.checkoutButtons >= 1 && out.noOnlineLocationLine, JSON.stringify(out));
@@ -711,9 +731,9 @@ try {
     }))),
   );
   check(
-    'phone address stays full width with Check Out beside the name and date',
-    !!(layout.phone && layout.phone.alphaButtonBelowAddress && layout.phone.alphaButtonBesideMeta &&
-      layout.phone.alphaAddressClearOfButton && !layout.phone.alphaAddressClipped &&
+    'phone: name on top, address and date under it, Check Out beside them and clear of both',
+    !!(layout.phone && layout.phone.alphaNameAboveAddress && layout.phone.alphaButtonBesideText &&
+      layout.phone.alphaNameClearOfButton && layout.phone.alphaAddressClearOfButton && !layout.phone.alphaAddressClipped &&
       !layout.phone.deltaAddressClipped),
     JSON.stringify(layout.phone),
   );
