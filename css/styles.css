@@ -41,22 +41,24 @@ body {
   min-width: 0;
 }
 
-/* Compact, fixed app bar — chrome stays out of the canvas's way. */
+/* Compact, fixed app bar — chrome stays out of the canvas's way.
+   Top padding is the status-bar safe area; keep env() out of a second
+   conflicting height formula so iOS cannot leave controls under the
+   system status strip. */
 .app-bar {
   flex: 0 0 auto;
   width: 100%;
   min-width: 0;
-  height: var(--app-bar-height);
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 12px;
-  padding: 0 16px;
-  padding-top: env(safe-area-inset-top);
-  height: calc(var(--app-bar-height) + env(safe-area-inset-top));
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  min-height: calc(var(--app-bar-height) + env(safe-area-inset-top, 0px));
+  height: auto;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  box-sizing: border-box;
 }
 
 .app-bar__title {
@@ -1526,12 +1528,22 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
 }
 
 .app-bar {
-  height: calc(56px + env(safe-area-inset-top));
-  min-height: calc(56px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 18px 0;
+  /* Solid navy fills the status-bar band (no frosted system wash over
+     controls). Content row is 56px below env(safe-area-inset-top). */
+  min-height: calc(56px + env(safe-area-inset-top, 0px));
+  height: auto;
+  padding: env(safe-area-inset-top, 0px) 18px 0;
   background: linear-gradient(135deg, #061e31 0%, #0b354b 100%);
   border-bottom: 0;
   box-shadow: 0 2px 12px rgba(4, 22, 37, 0.22);
+}
+
+/* Keep the logo + actions in a stable content band under the safe area. */
+.app-bar__title,
+.app-bar__actions {
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .app-bar__title {
@@ -3816,11 +3828,17 @@ button.cf-home__delete[hidden] {
 
 @media (max-width: 560px) {
   .app-bar {
-    height: calc(52px + env(safe-area-inset-top));
-    min-height: calc(52px + env(safe-area-inset-top));
+    min-height: calc(52px + env(safe-area-inset-top, 0px));
+    height: auto;
+    padding-top: env(safe-area-inset-top, 0px);
     padding-right: 10px;
     padding-left: 10px;
     gap: 8px;
+  }
+
+  .app-bar__title,
+  .app-bar__actions {
+    min-height: 52px;
   }
 
   .app-bar__title {

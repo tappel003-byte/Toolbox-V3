@@ -6,10 +6,15 @@
 <title>Toolbox</title>
 <meta name="description" content="Toolbox — internal field investigation and reporting system.">
 
-<meta name="theme-color" content="#f4f0e8">
+<meta name="theme-color" content="#061e31">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<!-- black-translucent + viewport-fit=cover: content draws edge-to-edge and
+     env(safe-area-inset-top) is non-zero, so the shared app-bar can pad
+     Explorer / Sync Now / Refresh below the iOS status bar. `default` left
+     safe-area at 0 while the frosted system status strip still covered the
+     controls (Customer Files phone PWA). -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Toolbox">
 
 <link rel="manifest" href="manifest.webmanifest">
