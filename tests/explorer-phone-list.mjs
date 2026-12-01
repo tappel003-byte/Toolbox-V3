@@ -177,6 +177,47 @@ try {
   check('the intro is one short line', phone.lead === 'Jobs on the server, filed by field work date.', phone.lead);
   check('no tree on a phone', phone.treeHidden);
   check('nothing scrolls sideways on a phone', !phone.overflow);
+
+  // Left-edge cutoff regression: a stuck canvas scrollLeft clipped March /
+  // Open on the left while the right gutter still looked fine.
+  const gutters = await page.evaluate(() => {
+    const canvas = document.getElementById('app-view');
+    const explorer = document.querySelector('.explorer');
+    // 1) Column containment: an inline wider width must not expand scrollWidth.
+    explorer.style.width = `${window.innerWidth + 40}px`;
+    const contained = canvas.scrollWidth <= canvas.clientWidth + 1;
+    explorer.style.width = '';
+    // 2) If a scrollLeft somehow sticks, the shared shell snaps it back.
+    canvas.style.overflowX = 'auto';
+    explorer.style.maxWidth = 'none';
+    explorer.style.width = `${window.innerWidth + 40}px`;
+    canvas.scrollLeft = 16;
+    const before = canvas.scrollLeft;
+    canvas.dispatchEvent(new Event('scroll'));
+    const after = canvas.scrollLeft;
+    explorer.style.maxWidth = '';
+    explorer.style.width = '';
+    canvas.style.overflowX = '';
+    canvas.scrollLeft = 0;
+    const row = document.querySelector('.explorer-row');
+    const list = document.querySelector('.explorer-list');
+    const rr = row.getBoundingClientRect();
+    const cs = getComputedStyle(list);
+    return {
+      contained,
+      before,
+      after,
+      rowLeft: Math.round(rr.left),
+      rowRight: Math.round(window.innerWidth - rr.right),
+      padLeft: cs.paddingLeft,
+      padRight: cs.paddingRight,
+    };
+  });
+  check('explorer column cannot widen the phone canvas', gutters.contained, JSON.stringify(gutters));
+  check('shell snaps canvas scrollLeft back to 0', gutters.after === 0, JSON.stringify(gutters));
+  check('phone list keeps a left gutter on cards', gutters.rowLeft >= 12, JSON.stringify(gutters));
+  check('phone list left and right gutters stay balanced', Math.abs(gutters.rowLeft - gutters.rowRight) <= 2, JSON.stringify(gutters));
+
   await page.screenshot({ path: join(shotDir, 'file-explorer-phone-list-grouped.png'), fullPage: true });
 
   // Search still narrows, and the groups follow what is left.

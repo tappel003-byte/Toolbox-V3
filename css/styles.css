@@ -1530,10 +1530,13 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
 .app-bar {
   /* Fully opaque flat navy — no glass, no translucent gradient wash.
      Content row sits below env(safe-area-inset-top); status-bar meta is
-     opaque `black` so iOS does not frost this strip over the controls. */
+     opaque `black` so iOS does not frost this strip over the controls.
+     max-width + clip keep this shared chrome from widening the column and
+     inviting an iPhone horizontal scroll that clips File Explorer on the left. */
   min-height: calc(56px + env(safe-area-inset-top, 0px));
   height: auto;
-  padding: env(safe-area-inset-top, 0px) 18px 0;
+  max-width: 100%;
+  padding: env(safe-area-inset-top, 0px) max(18px, env(safe-area-inset-right, 0px)) 0 max(18px, env(safe-area-inset-left, 0px));
   background: #061e31;
   border-bottom: 0;
   /* No soft shadow — a blurred edge reads as the frosted wash Tim circled. */
@@ -1541,6 +1544,8 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   isolation: isolate;
+  overflow-x: hidden;
+  overflow-x: clip;
 }
 
 /* Keep the logo + actions in a stable content band under the safe area. */
@@ -3841,8 +3846,8 @@ button.cf-home__delete[hidden] {
     min-height: calc(52px + env(safe-area-inset-top, 0px));
     height: auto;
     padding-top: env(safe-area-inset-top, 0px);
-    padding-right: 10px;
-    padding-left: 10px;
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
     gap: 8px;
   }
 
@@ -4149,7 +4154,19 @@ button.cf-home__delete[hidden] {
   }
 }
 
-/* File Explorer — readable names with raw storage keys on demand. */
+/* File Explorer — readable names with raw storage keys on demand.
+   Keep the column inside the phone viewport: a ~16px horizontal canvas
+   scroll was clipping SEARCH/MARCH headers and Open on the left while the
+   right gutter still looked fine (Tim phone screenshot). */
+.explorer {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
 .explorer-view {
   width: 100%;
   min-width: 0;
@@ -4165,7 +4182,7 @@ button.cf-home__delete[hidden] {
   justify-content: space-between;
   gap: 16px;
   min-width: 0;
-  padding: 0.75rem 1.25rem 0.25rem;
+  padding: 0.75rem max(1.25rem, env(safe-area-inset-right, 0px)) 0.25rem max(1.25rem, env(safe-area-inset-left, 0px));
   box-sizing: border-box;
 }
 
@@ -4190,7 +4207,7 @@ button.cf-home__delete[hidden] {
 }
 
 .explorer-crumb {
-  padding: 0.35rem 1.25rem 0;
+  padding: 0.35rem max(1.25rem, env(safe-area-inset-right, 0px)) 0 max(1.25rem, env(safe-area-inset-left, 0px));
 }
 
 .explorer-head .btn {
@@ -4206,11 +4223,16 @@ button.cf-home__delete[hidden] {
 
 .explorer-search {
   display: block;
-  margin: 0.75rem 1.25rem 0.15rem;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0.75rem max(1.25rem, env(safe-area-inset-right, 0px)) 0.15rem max(1.25rem, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
 }
 
 .explorer-search input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   box-sizing: border-box;
   padding: 0.7rem 0.85rem;
   border: 1px solid var(--line);
@@ -4226,10 +4248,11 @@ button.cf-home__delete[hidden] {
   display: flex;
   gap: 3px;
   max-width: 16rem;
-  margin: 0.5rem 1.25rem 0;
+  margin: 0.5rem max(1.25rem, env(safe-area-inset-right, 0px)) 0 max(1.25rem, env(safe-area-inset-left, 0px));
   padding: 3px;
   border-radius: 10px;
   background: #e7e3da;
+  box-sizing: border-box;
 }
 
 .explorer-mode__btn {
@@ -4252,7 +4275,10 @@ button.cf-home__delete[hidden] {
 }
 
 .explorer-mapview {
-  padding: 8px 16px 12px;
+  padding: 8px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .explorer-mapyears {
@@ -4576,7 +4602,10 @@ button.cf-home__delete[hidden] {
 }
 
 .explorer-list {
-  padding: 8px 16px 12px;
+  padding: 8px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .explorer-group {
@@ -4834,7 +4863,10 @@ button.cf-home__delete[hidden] {
    heading it came from, so an observation never reads as a conclusion. */
 .explorer-textsearch {
   margin-top: 18px;
-  padding: 0 16px 12px;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 
@@ -5154,11 +5186,17 @@ button.cf-home__delete[hidden] {
    --------------------------------------------------------------------------- */
 .explorer-panes {
   display: block;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 .explorer-main {
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 /* Below the desktop breakpoint the right column is just the page continuing:
