@@ -1528,14 +1528,19 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
 }
 
 .app-bar {
-  /* Solid navy fills the status-bar band (no frosted system wash over
-     controls). Content row is 56px below env(safe-area-inset-top). */
+  /* Fully opaque flat navy — no glass, no translucent gradient wash.
+     Content row sits below env(safe-area-inset-top); status-bar meta is
+     opaque `black` so iOS does not frost this strip over the controls. */
   min-height: calc(56px + env(safe-area-inset-top, 0px));
   height: auto;
   padding: env(safe-area-inset-top, 0px) 18px 0;
-  background: linear-gradient(135deg, #061e31 0%, #0b354b 100%);
+  background: #061e31;
   border-bottom: 0;
-  box-shadow: 0 2px 12px rgba(4, 22, 37, 0.22);
+  /* No soft shadow — a blurred edge reads as the frosted wash Tim circled. */
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: isolate;
 }
 
 /* Keep the logo + actions in a stable content band under the safe area. */
@@ -1567,15 +1572,20 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
 .app-bar__refresh,
 .app-bar__explorer,
 .app-bar__sync {
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  /* Solid chips — not glass. Translucent white-on-navy read as the frosted
+     wash Tim circled over Explorer / Sync Now / Refresh. */
+  background: #0f4560;
+  border-color: #2a6280;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .app-bar__refresh:hover,
 .app-bar__explorer:hover,
 .app-bar__sync:hover {
-  background: rgba(255, 255, 255, 0.17);
+  background: #15506e;
+  border-color: #3a7696;
 }
 
 .btn {

@@ -9,12 +9,12 @@
 <meta name="theme-color" content="#061e31">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<!-- black-translucent + viewport-fit=cover: content draws edge-to-edge and
-     env(safe-area-inset-top) is non-zero, so the shared app-bar can pad
-     Explorer / Sync Now / Refresh below the iOS status bar. `default` left
-     safe-area at 0 while the frosted system status strip still covered the
-     controls (Customer Files phone PWA). -->
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- Opaque `black` status bar — not `black-translucent`. Translucent lets iOS
+     paint a frosted system wash over the shared app-bar (Explorer / Sync Now /
+     Refresh). #241 kept black-translucent + safe-area padding; that moved the
+     controls down but left the frost. Opaque black removes the wash; the solid
+     navy .app-bar still pads below env(safe-area-inset-top) under viewport-fit=cover. -->
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Toolbox">
 
 <link rel="manifest" href="manifest.webmanifest">
