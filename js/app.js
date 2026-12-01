@@ -4280,6 +4280,27 @@
   // into this device's lock map before anything is drawn, so a deep link
   // straight into a survey is answered correctly the first time.
   window.addEventListener('DOMContentLoaded', function () {
+    // Shared shell: keep #app-view / document from resting at a non-zero
+    // scrollLeft. On iPhone, a ~16px sideways offset clipped File Explorer
+    // headers and Open actions on the left while the right gutter still
+    // looked normal. Nested panes (maps, strips) scroll themselves.
+    (function lockHorizontalShellScroll() {
+      const canvas = document.getElementById('app-view');
+      function snap() {
+        if (canvas && canvas.scrollLeft) canvas.scrollLeft = 0;
+        if (document.documentElement.scrollLeft) document.documentElement.scrollLeft = 0;
+        if (document.body.scrollLeft) document.body.scrollLeft = 0;
+      }
+      if (canvas) canvas.addEventListener('scroll', snap, { passive: true });
+      window.addEventListener('scroll', snap, { passive: true });
+      window.addEventListener('resize', snap);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('scroll', snap, { passive: true });
+        window.visualViewport.addEventListener('resize', snap);
+      }
+      snap();
+    })();
+
     const sync = window.ToolboxSync;
     if (!sync) {
       render();

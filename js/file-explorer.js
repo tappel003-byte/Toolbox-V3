@@ -550,6 +550,11 @@
       '</div>',
     );
 
+    // Snap any leftover sideways canvas offset before the list paints. A
+    // stuck scrollLeft clips March/Open on the left while the right gutter
+    // still looks fine on iPhone.
+    if (app.scrollLeft) app.scrollLeft = 0;
+
     const titleEl = app.querySelector('#explorer-title');
     const lead = app.querySelector('#explorer-lead');
     const sub = app.querySelector('#explorer-sub');
