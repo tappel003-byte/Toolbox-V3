@@ -4307,6 +4307,8 @@
     downloadTaggedQuickCapture: function (id) {
       return enqueueSyncWork(function () { return downloadTaggedQuickCapture(id); });
     },
+    /** Full-size bytes of one Cabinet photo for looking at, nothing stored. */
+    fetchRemotePhoto: function (mediaId) { return getRemoteMediaDataUrl(mediaId); },
     downloadJobWalkVideo: function (customerFileId, videoId) {
       return enqueueSyncWork(function () { return downloadJobWalkVideo(customerFileId, videoId); });
     },

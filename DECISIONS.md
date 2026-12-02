@@ -874,6 +874,18 @@ Tim, after the Floor Survey drawing started panning the sheet when zoomed: "I wa
 
 ---
 
+## Photo folders: look through, tick, it is on the report (DECIDED Tim, Dec 2, 2026)
+
+Tim, on his Quick Capture photos: "I need to just be able to thumb through the pictures, tag them, and have them added to the report right away... it doesn't need to say quick capture."
+
+- The folder is a plain grid of thumbnails with the name and a tick box. Tap a photo and it opens full size with arrows (and the arrow keys) through the whole folder. A photo that is only in the File Cabinet is shown straight from it; nothing is stored by looking.
+- Ticking **Put on report** (on the tile or in the viewer) fetches the full-size photo from the Cabinet then and there, so the report has it without a separate Download tagged. Download tagged stays as the retry.
+- On the report it is the next numbered photograph after the Distress ones ("Photo 20"), with no caption until one is typed. The words Quick Capture do not appear on the report.
+- Unticking takes it off the report on next open, as before.
+- Not run in a browser this session (the sandbox would not start a test server).
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

@@ -369,9 +369,6 @@
   }
 
   function photoLabel(displayNumber, photo) {
-    if (photo && photo.quickCapture) {
-      return (photo.label && String(photo.label).trim()) || 'Quick Capture';
-    }
     // Number(null) is 0 in JS — do not invent "Photo 00" for QC / missing nums.
     if (displayNumber == null || displayNumber === '') return 'Photo';
     var n = Number(displayNumber);
@@ -2096,7 +2093,7 @@
         photoByKey[qc.key] = {
           key: String(qc.key),
           id: qc.id,
-          displayNumber: null,
+          displayNumber: qc.displayNumber == null ? null : qc.displayNumber,
           dataUrl: typeof qcUrl === 'string' ? qcUrl : null,
           seedText: qc.seedText || '',
           location: '',
@@ -2104,7 +2101,7 @@
           pinNumber: null,
           canvasId: null,
           quickCapture: true,
-          label: qc.label || 'Quick Capture',
+          label: '',
           missing: !(typeof qcUrl === 'string' && qcUrl.indexOf('data:image/') === 0),
         };
       }

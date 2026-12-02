@@ -750,6 +750,15 @@
   function listLocalQuickCapturePhotos(record) {
     var distress = record && record.distress && typeof record.distress === 'object' ? record.distress : {};
     var quick = Array.isArray(distress.quickCapture) ? distress.quickCapture : [];
+    // A photo added from the photo folders is just the next photograph in the
+    // report (Tim, Dec 2, 2026: "it doesn't need to say quick capture"): it
+    // carries the next number after the Distress photographs and no caption of
+    // its own until one is typed.
+    var last = 0;
+    listDistressPhotos(record).forEach(function (photo) {
+      var n = Number(photo && photo.displayNumber);
+      if (isFinite(n) && n > last) last = n;
+    });
     return quick.filter(function (item) {
       // Tag + download: only tagged photos with full local bytes go on reports.
       // Captured-on-device localFull without a tag must not auto-place.
@@ -759,16 +768,15 @@
       return {
         key: 'qc:' + item.id,
         id: item.id,
-        // No Distress pin number — labels say Quick Capture, not "Photo 00".
-        displayNumber: null,
+        displayNumber: last + index + 1,
         pinId: null,
         pinNumber: null,
-        seedText: trim(item.description) || trim(item.sourceName) || ('Quick Capture ' + (index + 1)),
+        seedText: trim(item.description),
         location: '',
         canvasId: null,
         quickCapture: true,
         folder: item.folder || '',
-        label: 'Quick Capture',
+        label: '',
       };
     });
   }

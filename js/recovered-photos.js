@@ -404,96 +404,52 @@
   function renderBody() {
     if (!overlay) return;
     const body = overlay.querySelector('.photo-folders__body');
+    const keepScroll = body.scrollTop;
     const items = visibleItems();
-    if (!selectedId || !items.some(function (item) { return item.id === selectedId; })) {
-      selectedId = items.length ? items[0].id : '';
-    }
-    const selected = items.find(function (item) { return item.id === selectedId; }) || null;
     const isQuick = activeFolder === 'quick';
-    const viewer = selected
-      ? '<figure class="photo-folders__viewer"><img alt="' + escapeHtml(selected.title) + '" data-photo-id="' + escapeHtml(selected.id) + '">' +
-        '<figcaption><strong>' + escapeHtml(selected.title) + '</strong>' +
-        (selected.detail ? '<span>' + escapeHtml(selected.detail) + '</span>' : '') +
-        '<span class="photo-folders__cabinet-state" data-cabinet-state="' + escapeHtml(selected.id) + '"></span>' +
-        '<div class="photo-folders__viewer-actions">' +
-        (isQuick
-          ? '<label class="photo-folders__tag"><input type="checkbox" id="photo-folders-tag"' +
-            (selected.tagged ? ' checked' : '') + '> Tag for download / report</label>'
-          : '') +
-        '<button type="button" class="btn btn--secondary" id="photo-folders-view-one">View</button>' +
-        '<button type="button" class="btn btn--secondary" id="photo-folders-download-one">Download</button>' +
-        (isQuick
-          ? '<button type="button" class="btn btn--secondary" id="photo-folders-open-explorer">Open in File Explorer</button>'
-          : '') +
-        '</div>' +
-        '</figcaption></figure>'
-      : '';
     const cards = items.length
       ? items.map(function (item) {
-        const pressed = item.id === selectedId ? 'true' : 'false';
-        return '<button type="button" class="photo-folders__card" data-photo-id="' + escapeHtml(item.id) + '" aria-pressed="' + pressed + '">' +
+        return '<div class="photo-folders__card' + (item.tagged ? ' is-tagged' : '') + '">' +
+          '<button type="button" class="photo-folders__open" data-photo-id="' + escapeHtml(item.id) + '" aria-label="Open ' + escapeHtml(item.title) + '">' +
           '<img alt="" data-photo-id="' + escapeHtml(item.id) + '">' +
           '<span class="photo-folders__name">' + escapeHtml(item.title) + '</span>' +
-          (item.detail ? '<span class="photo-folders__detail">' + escapeHtml(item.detail) + '</span>' : '') +
-          '<span class="photo-folders__cabinet-state" data-cabinet-state="' + escapeHtml(item.id) + '"></span>' +
-          (item.tagged ? '<span class="photo-folders__tagged">Tagged</span>' : '') +
-          '</button>';
+          '</button>' +
+          (isQuick
+            ? '<label class="photo-folders__check" title="Put on report"><input type="checkbox" data-tag-id="' + escapeHtml(item.id) + '"' +
+              (item.tagged ? ' checked' : '') + ' aria-label="Put ' + escapeHtml(item.title) + ' on the report"></label>'
+            : '') +
+          '</div>';
       }).join('')
       : '<p class="photo-folders__empty">' +
         (activeFolder === 'pins'
           ? 'No Distress photos in this Customer File.'
           : 'No Quick Capture photos in this Customer File.') +
         '</p>';
-    body.innerHTML = viewer + '<div class="photo-folders__grid">' + cards + '</div>';
+    body.innerHTML = '<div class="photo-folders__grid">' + cards + '</div>';
+    body.scrollTop = keepScroll;
     body.querySelectorAll('img[data-photo-id]').forEach(function (img) {
       const id = img.getAttribute('data-photo-id');
       resolvePhotoSrc(photoDb, id).then(function (resolved) {
         if (!overlay) return;
         if (resolved.src) img.src = resolved.src;
-        body.querySelectorAll('[data-cabinet-state="' + id + '"]').forEach(function (el) {
-          el.textContent = resolved.cabinetOnly ? 'In the File Cabinet' : '';
-        });
       }).catch(function () {});
     });
-    body.querySelectorAll('.photo-folders__card').forEach(function (card) {
+    body.querySelectorAll('.photo-folders__open').forEach(function (card) {
       card.addEventListener('click', function () {
         selectedId = card.getAttribute('data-photo-id') || '';
-        renderBody();
-      });
-    });
-    const one = body.querySelector('#photo-folders-download-one');
-    if (one) one.addEventListener('click', function () { downloadOne(selectedId); });
-    const viewOne = body.querySelector('#photo-folders-view-one');
-    if (viewOne) {
-      viewOne.addEventListener('click', function () {
-        const item = items.find(function (entry) { return entry.id === selectedId; });
-        if (item && item.folder === 'quick') {
-          resolvePhotoSrc(photoDb, selectedId).then(function (resolved) {
-            if (resolved.cabinetOnly) {
-              openInExplorer(selectedId);
-              return;
-            }
-            openFolderViewer(selectedId);
-          });
-          return;
-        }
         openFolderViewer(selectedId);
       });
-    }
-    const tag = body.querySelector('#photo-folders-tag');
-    if (tag) {
-      tag.addEventListener('change', function () {
-        toggleTag(selectedId, tag.checked);
+    });
+    body.querySelectorAll('input[data-tag-id]').forEach(function (box) {
+      box.addEventListener('change', function () {
+        toggleTag(box.getAttribute('data-tag-id'), box.checked);
       });
-    }
-    const explorerBtn = body.querySelector('#photo-folders-open-explorer');
-    if (explorerBtn) {
-      explorerBtn.addEventListener('click', function () {
-        openInExplorer(selectedId);
-      });
-    }
+    });
   }
 
+  // Tagging puts the photo on the report. The report needs the full-size
+  // picture on this device, so tagging fetches it from the File Cabinet then
+  // and there rather than waiting for a separate Download tagged.
   async function toggleTag(id, on) {
     if (!ownerFileId || !id) return;
     const record = await window.ToolboxDB.getCustomerFile(ownerFileId);
@@ -509,6 +465,19 @@
     await window.ToolboxDB.saveCustomerFile(record);
     currentItems = allItems(record);
     renderBody();
+    if (!on || item.localFull === true) return;
+    if (!window.ToolboxSync || typeof window.ToolboxSync.downloadTaggedQuickCapture !== 'function') return;
+    setStatus('Adding to the report…');
+    try {
+      const result = await window.ToolboxSync.downloadTaggedQuickCapture(ownerFileId);
+      if (result && result.record) currentItems = allItems(result.record);
+      setStatus('');
+      renderBody();
+    } catch (err) {
+      setStatus('Tagged, but the full-size photo could not be fetched yet' +
+        ((err && err.message) ? ' (' + err.message + ')' : '') +
+        '. It goes on the report once it downloads — Download tagged retries.');
+    }
   }
 
   async function downloadTagged() {
@@ -559,7 +528,22 @@
         id: item.id,
         title: item.title || 'Photograph',
         caption: item.detail || '',
+        tagged: !!item.tagged,
         getSrc: function () {
+          const viaCabinet = function () {
+            // Not on this device at full size: look at it straight from the
+            // File Cabinet. Nothing is stored; tagging is what keeps a copy.
+            const sync = window.ToolboxSync;
+            const asThumb = function () {
+              return readPhoto(photoDb, thumbKey(item.id)).then(function (thumb) {
+                return (typeof thumb === 'string' && thumb.indexOf('data:image/') === 0) ? thumb : null;
+              }).catch(function () { return null; });
+            };
+            if (item.folder !== 'quick' || !sync || typeof sync.fetchRemotePhoto !== 'function') return asThumb();
+            return sync.fetchRemotePhoto(item.id).then(function (url) {
+              return (typeof url === 'string' && url.indexOf('data:image/') === 0) ? url : asThumb();
+            }).catch(asThumb);
+          };
           // Same local resolve order as Report Builder evidence: Distress
           // photo store first, then Toolbox media. Never fetches remotely.
           return readPhoto(photoDb, item.id).then(function (value) {
@@ -568,10 +552,10 @@
               return window.ToolboxDB.getMedia(item.id).then(function (media) {
                 return (typeof media === 'string' && media.indexOf('data:image/') === 0)
                   ? media
-                  : null;
+                  : viaCabinet();
               });
             }
-            return null;
+            return viaCabinet();
           }).catch(function () {
             if (window.ToolboxDB && typeof window.ToolboxDB.getMedia === 'function') {
               return window.ToolboxDB.getMedia(item.id).then(function (media) {
@@ -585,7 +569,12 @@
         },
       };
     });
-    api.open(viewerItems, { index: index });
+    const opts = { index: index };
+    if (activeFolder === 'quick') {
+      opts.tagLabel = 'Put on report';
+      opts.onTag = function (viewerItem, on) { toggleTag(viewerItem.id, on); };
+    }
+    api.open(viewerItems, opts);
   }
 
   function setFolder(folder) {
@@ -662,7 +651,7 @@
       '    <button type="button" data-photo-folder="pins" aria-pressed="' + (activeFolder === 'pins' ? 'true' : 'false') + '">Distress photos<span>' + pinCount + '</span></button>' +
       '    <button type="button" data-photo-folder="quick" aria-pressed="' + (activeFolder === 'quick' ? 'true' : 'false') + '">Quick Capture<span>' + quickCount + '</span></button>' +
       '  </div>' +
-      '  <p class="photo-folders__note">Distress photos stay linked to their pins and travel with Check Out. Quick Capture lives in the File Cabinet — this device may show a thumbnail only. Tag photos and use Download tagged for full-size local copies (e.g. for a report). Tapping a Cabinet-only photo opens File Explorer.</p>' +
+      '  <p class="photo-folders__note">Tap a photo to look through them full size, arrows to step. Tick Put on report and it goes on the report right away.</p>' +
       '  <p class="photo-folders__status" id="photo-folders-status" role="status"></p>' +
       '  <div class="photo-folders__body"></div>' +
       '</div>';

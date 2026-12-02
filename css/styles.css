@@ -3126,51 +3126,74 @@ button.cf-home__delete[hidden] {
 
 .photo-folders__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
 }
 
 .photo-folders__card {
+  position: relative;
+  min-width: 0;
+  border: 2px solid transparent;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.photo-folders__card.is-tagged {
+  border-color: var(--navy);
+}
+
+.photo-folders__open {
   display: flex;
   flex-direction: column;
   align-items: stretch;
   gap: 4px;
-  min-width: 0;
-  padding: 6px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: #fff;
+  width: 100%;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
   color: var(--navy);
   text-align: left;
-}
-
-.photo-folders__card[aria-pressed="true"] {
-  border-color: var(--navy);
-  box-shadow: inset 0 0 0 1px var(--navy);
+  cursor: pointer;
 }
 
 .photo-folders__card img {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 8px;
+  border-radius: 6px;
   background: #efeae1;
 }
 
-.photo-folders__name,
-.photo-folders__detail {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
 .photo-folders__name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.78rem;
   font-weight: 700;
 }
 
-.photo-folders__detail {
-  font-size: 0.72rem;
-  color: var(--ink-soft);
+.photo-folders__check {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 0 1px rgba(7, 40, 61, 0.25);
+  cursor: pointer;
+}
+
+.photo-folders__check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  cursor: pointer;
 }
 
 .photo-folders__card--cabinet {
@@ -5685,6 +5708,16 @@ html.tb-refresh-locked .canvas {
   flex: 0 0 auto;
   padding-bottom: 4px;
 }
+.tb-photo-viewer__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #f4f7f9;
+  font-size: 14px;
+  font-weight: 600;
+}
+.tb-photo-viewer__tag[hidden] { display: none; }
+.tb-photo-viewer__tag input { width: 20px; height: 20px; }
 .tb-photo-viewer__count {
   color: rgba(244, 247, 249, 0.8);
   font-size: 12px;

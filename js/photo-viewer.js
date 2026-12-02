@@ -48,7 +48,7 @@
    * items: [{ id, title, caption, src?, getSrc? }]
    *   src — data URL or blob URL already known
    *   getSrc — optional () => Promise<string|null> for lazy local resolve
-   * options: { index, onClose }
+   * options: { index, onClose, onTag(item, on), tagLabel }
    */
   function open(items, options) {
     close();
@@ -80,6 +80,8 @@
       '  <button type="button" class="btn btn--secondary" data-pv-zoom-out aria-label="Zoom out">\u2212</button>' +
       '  <button type="button" class="btn btn--secondary" data-pv-zoom-reset>Fit</button>' +
       '  <button type="button" class="btn btn--secondary" data-pv-zoom-in aria-label="Zoom in">+</button>' +
+      '  <label class="tb-photo-viewer__tag" data-pv-tag-label hidden><input type="checkbox" data-pv-tag> ' +
+      (opts.tagLabel || 'Put on report') + '</label>' +
       '  <span class="tb-photo-viewer__count" data-pv-count></span>' +
       '</div>';
 
@@ -91,6 +93,16 @@
     var prevBtn = box.querySelector('[data-pv-prev]');
     var nextBtn = box.querySelector('[data-pv-next]');
     var countEl = box.querySelector('[data-pv-count]');
+    var tagLabel = box.querySelector('[data-pv-tag-label]');
+    var tagBox = box.querySelector('[data-pv-tag]');
+    if (typeof opts.onTag === 'function') {
+      tagLabel.hidden = false;
+      tagBox.addEventListener('change', function () {
+        var item = list[index];
+        item.tagged = tagBox.checked;
+        opts.onTag(item, tagBox.checked);
+      });
+    }
 
     var scale = 1;
     var tx = 0;
@@ -141,6 +153,7 @@
       captionEl.textContent = item.caption ? String(item.caption) : '';
       captionEl.hidden = !item.caption;
       countEl.textContent = (index + 1) + ' of ' + list.length;
+      tagBox.checked = !!item.tagged;
       prevBtn.disabled = index === 0;
       nextBtn.disabled = index === list.length - 1;
       resetView();
@@ -189,6 +202,9 @@
 
     function onKey(event) {
       if (!active || active.box !== box) return;
+      if (event.target && event.target.closest && event.target.closest('input, textarea, select')) {
+        if (event.key !== 'Escape' && event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      }
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();

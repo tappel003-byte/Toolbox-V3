@@ -223,54 +223,37 @@ try {
   });
   await page.waitForSelector('.photo-folders__panel');
   await page.click('.photo-folders__tabs button[data-photo-folder="quick"]');
-  await page.waitForFunction(() =>
-    Array.from(document.querySelectorAll('.photo-folders__cabinet-state'))
-      .some((el) => /File Cabinet/i.test(el.textContent || ''))
-  );
+  await page.waitForSelector('.photo-folders__card');
   const folderUi = await page.evaluate(() => {
-    const states = Array.from(document.querySelectorAll('.photo-folders__cabinet-state'))
-      .map((el) => el.textContent.trim())
-      .filter(Boolean);
     const note = document.querySelector('.photo-folders__note');
     const downloadTagged = document.querySelector('#photo-folders-download-tagged');
-    const tag = document.querySelector('#photo-folders-tag');
-    const openExplorer = document.querySelector('#photo-folders-open-explorer');
+    const ticks = document.querySelectorAll('input[data-tag-id]');
+    const cards = document.querySelectorAll('.photo-folders__card');
+    const text = Array.from(cards).map((c) => c.textContent || '').join(' ');
     return {
-      states,
       note: note ? note.textContent : '',
       hasDownloadTagged: !!downloadTagged,
-      hasTag: !!tag,
-      hasOpenExplorer: !!openExplorer,
+      ticks: ticks.length,
+      cards: cards.length,
+      tilesCarryNoCabinetOrGpsText: !/File Cabinet|\d{4}-\d{2}-\d{2}T/.test(text),
     };
   });
-  check('Photo folders show In the File Cabinet for thumb-only QC',
-    folderUi.states.some((s) => /File Cabinet/i.test(s)),
-    JSON.stringify(folderUi.states));
-  check('Photo folders explain Cabinet + tag-and-download',
-    /File Cabinet/i.test(folderUi.note) && /Tag/i.test(folderUi.note),
-    folderUi.note.slice(0, 120));
-  check('Photo folders offer Tag and Download tagged',
-    folderUi.hasDownloadTagged && folderUi.hasTag && folderUi.hasOpenExplorer,
-    JSON.stringify(folderUi));
+  check('Photo folder tiles are clean: name and a tick, no timestamp, GPS or Cabinet wording',
+    folderUi.tilesCarryNoCabinetOrGpsText && folderUi.ticks === folderUi.cards, JSON.stringify(folderUi));
+  check('Photo folders say to tick Put on report',
+    /Put on report/i.test(folderUi.note), folderUi.note.slice(0, 120));
+  check('Photo folders keep Download tagged', folderUi.hasDownloadTagged, JSON.stringify(folderUi));
 
   await page.screenshot({ path: `${OUT}/qc-photo-folders-cabinet.png`, fullPage: true });
 
-  // Tag the cabinet photo (select first cabinet card if needed).
-  await page.evaluate(() => {
-    const cards = Array.from(document.querySelectorAll('.photo-folders__card'));
-    const cabinet = cards.find((card) =>
-      /File Cabinet/i.test(card.textContent || '')
-    );
-    if (cabinet) cabinet.click();
-  });
-  await page.waitForSelector('#photo-folders-tag');
+  // Tick the Cabinet-only photo on its tile.
   const tagged = await page.evaluate(async () => {
-    const input = document.querySelector('#photo-folders-tag');
+    const input = document.querySelector('input[data-tag-id="ph_qc_cabinet"]');
     if (!input) return false;
     input.checked = true;
     input.dispatchEvent(new Event('change', { bubbles: true }));
     // toggleTag is async — give it a beat.
-    await new Promise((r) => setTimeout(r, 80));
+    await new Promise((r) => setTimeout(r, 300));
     const record = await ToolboxDB.getCustomerFile('qc-cabinet-1');
     const item = (record.distress.quickCapture || [])
       .find((q) => q.id === 'ph_qc_cabinet');
