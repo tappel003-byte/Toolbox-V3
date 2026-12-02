@@ -61,6 +61,10 @@ const tag = await page.evaluate(async (id) => {
 await wait(1500);
 check('a Quick Capture photo is also un-ticked on the Customer File', tag === false, String(tag));
 
+// Bring a removed photo back. A Quick Capture photo returns by ticking it again; a Distress photo
+// returns through Removed photos on the Pictures page, so only the list itself is checked here.
+check('the take-off button leaves no Removed photos list for a Quick Capture photo', (await page.evaluate(() => document.querySelectorAll('[data-rb-photo-restore]').length)) === 0);
+
 await browser.close();
 const failed = results.filter((ok) => !ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);

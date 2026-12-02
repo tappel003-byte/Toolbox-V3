@@ -1451,6 +1451,40 @@
     var footer = document.createElement('div');
     footer.className = 'rb-pictures-page__footer';
     root.appendChild(footer);
+    if (showView && opts && Array.isArray(opts.allPages)) {
+      var removedKeys = [];
+      var removedInfo = {};
+      opts.allPages.forEach(function (other) {
+        if (!other || other.type !== 'pictures' || !other.meta) return;
+        (Array.isArray(other.meta.removedPhotoKeys) ? other.meta.removedPhotoKeys : []).forEach(function (k) {
+          if (removedKeys.indexOf(k) < 0) removedKeys.push(k);
+        });
+        if (other.meta.removedPhotoInfo) Object.keys(other.meta.removedPhotoInfo).forEach(function (k) {
+          removedInfo[k] = other.meta.removedPhotoInfo[k];
+        });
+      });
+      if (removedKeys.length) {
+        var removed = document.createElement('details');
+        removed.className = 'rb-pictures-page__removed';
+        var sum = document.createElement('summary');
+        sum.textContent = 'Removed photos (' + removedKeys.length + ')';
+        removed.appendChild(sum);
+        removedKeys.forEach(function (k) {
+          var row = document.createElement('div');
+          row.className = 'rb-pictures-page__removed-row';
+          var name = document.createElement('span');
+          name.textContent = removedInfo[k] || 'Photograph';
+          var back = document.createElement('button');
+          back.type = 'button';
+          back.setAttribute('data-rb-photo-restore', k);
+          back.textContent = 'Add back';
+          row.appendChild(name);
+          row.appendChild(back);
+          removed.appendChild(row);
+        });
+        root.appendChild(removed);
+      }
+    }
     return root;
   }
 
@@ -3021,7 +3055,7 @@
       margin.classList.add('rb-sheet__margin--pictures');
       // Output decks (print / Present) and rail thumbs must not carry View.
       var output = !!(opts && opts.output);
-      margin.appendChild(renderPicturesPage(page, { showView: !thumb && !output }));
+      margin.appendChild(renderPicturesPage(page, { showView: !thumb && !output, allPages: pages }));
       // Measured once the sheet has a width, like the cover's street. Never
       // on a stamp: a thumbnail is too small to read either way, and there
       // are as many of them as there are pages.
@@ -7565,6 +7599,36 @@
       openReportPhotoViewer(cell.getAttribute('data-photo-key') || '');
     });
 
+    // Put a removed photograph back (Tim, Dec 2, 2026: "how do I bring it back now
+    // if I want to?"). It goes on the end of the run of Pictures sheets, which are
+    // re-cut to the shape they already have, and the report reads its pictures again.
+    sheetEl.addEventListener('click', function (event) {
+      var backBtn = event.target.closest('[data-rb-photo-restore]');
+      if (!backBtn) return;
+      if (presentDeck || inkTool) return;
+      event.preventDefault();
+      event.stopPropagation();
+      var key = backBtn.getAttribute('data-rb-photo-restore') || '';
+      var run = pages.filter(function (page) { return page && page.type === 'pictures'; });
+      if (!key || !run.length) return;
+      run.forEach(function (page) {
+        var m = page.meta || {};
+        if (Array.isArray(m.removedPhotoKeys)) m.removedPhotoKeys = m.removedPhotoKeys.filter(function (k) { return k !== key; });
+        if (m.removedPhotoInfo) delete m.removedPhotoInfo[key];
+      });
+      var last = run[run.length - 1];
+      last.meta = last.meta || {};
+      last.meta.photoKeys = (Array.isArray(last.meta.photoKeys) ? last.meta.photoKeys : []).concat([key]);
+      if (!repaginatePictures(picturesAcross(last), picturesDown(last))) return;
+      markDirty();
+      renderPages();
+      attachEvidence(workingRecord, pages.slice()).then(function (enriched) {
+        pages = enriched;
+        renderPages();
+        flushSave().catch(function () {});
+      }).catch(function () { flushSave().catch(function () {}); });
+    });
+
     // Take a photograph off the report (Tim, Dec 2, 2026: "I don't want this
     // picture ... and I can't delete it"). Report only: Distress keeps its
     // photograph. A Quick Capture photo is also un-ticked in Photo folders so
@@ -7580,6 +7644,9 @@
       var current = activePage();
       if (!key || !current || current.type !== 'pictures') return;
       current.meta = current.meta || {};
+      var goneFrom = current.evidence && Array.isArray(current.evidence.photos)
+        ? current.evidence.photos.filter(function (p) { return p && p.key === key; })[0] : null;
+      var goneCaptions = (current.reportText && current.reportText.captions) || {};
       var keys = Array.isArray(current.meta.photoKeys) ? current.meta.photoKeys : [];
       current.meta.photoKeys = keys.filter(function (k) { return k !== key; });
       if (current.evidence && Array.isArray(current.evidence.photos)) {
@@ -7599,6 +7666,11 @@
         var gone = Array.isArray(current.meta.removedPhotoKeys) ? current.meta.removedPhotoKeys : [];
         if (gone.indexOf(key) < 0) gone.push(key);
         current.meta.removedPhotoKeys = gone;
+        // What it was called, so Removed photos can say which one to add back.
+        var said = typeof goneCaptions[key] === 'string' ? goneCaptions[key].trim() : '';
+        current.meta.removedPhotoInfo = current.meta.removedPhotoInfo || {};
+        current.meta.removedPhotoInfo[key] = photoLabel(goneFrom && goneFrom.displayNumber, goneFrom) +
+          (said ? ' \u2014 ' + said : '');
       }
       markDirty();
       renderPages();
@@ -9566,6 +9638,22 @@
         sheet.reportText.captionSeeds = keepSeeds;
         sheet.railLabel = wanted > 1 ? ('Pictures \u00b7 ' + (n + 1)) : 'Pictures';
         out.push(sheet);
+      }
+      // Photographs taken off the report are remembered on the first sheet of the run,
+      // wherever they were taken off from.
+      var removedAll = [];
+      var removedInfo = {};
+      idx.forEach(function (i) {
+        var m = pages[i].meta || {};
+        (Array.isArray(m.removedPhotoKeys) ? m.removedPhotoKeys : []).forEach(function (k) {
+          if (removedAll.indexOf(k) < 0) removedAll.push(k);
+        });
+        if (m.removedPhotoInfo) Object.keys(m.removedPhotoInfo).forEach(function (k) { removedInfo[k] = m.removedPhotoInfo[k]; });
+      });
+      out.forEach(function (sheet) { delete sheet.meta.removedPhotoKeys; delete sheet.meta.removedPhotoInfo; });
+      if (out.length && removedAll.length) {
+        out[0].meta.removedPhotoKeys = removedAll;
+        out[0].meta.removedPhotoInfo = removedInfo;
       }
       pages = pages.slice(0, idx[0]).concat(out, pages.slice(idx[idx.length - 1] + 1));
       pages = renumberFigures(pages);

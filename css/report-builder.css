@@ -1843,6 +1843,7 @@ body.report-builder-open .canvas {
 
 /* Mitchell Pictures pages — 2×5 grid, Photo NN + editable caption */
 .rb-pictures-page {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -2287,6 +2288,43 @@ body.report-builder-open .canvas {
   background: #fff;
   outline: 2px solid var(--navy, #07283d);
   outline-offset: 1px;
+}
+
+/* Removed photos, with Add back; editor only, never printed, never moves the grid. */
+.rb-pictures-page__removed {
+  position: absolute;
+  left: 0.5em;
+  bottom: 0.4em;
+  z-index: 4;
+  max-width: 60%;
+  padding: 0.3em 0.6em;
+  border: 1px solid rgba(7, 40, 61, 0.45);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--navy, #07283d);
+  font-size: clamp(10px, 1.3cqb, 13px);
+}
+.rb-pictures-page__removed summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.rb-pictures-page__removed-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8em;
+  padding-top: 0.3em;
+}
+.rb-pictures-page__removed-row button {
+  appearance: none;
+  padding: 0.2em 0.6em;
+  border: 1px solid rgba(7, 40, 61, 0.55);
+  border-radius: 4px;
+  background: #fff;
+  color: var(--navy, #07283d);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 
 /* Take the photograph off the report; editor only, never printed. */
