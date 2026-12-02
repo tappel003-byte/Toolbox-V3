@@ -852,6 +852,17 @@ The seat buttons (Left / Right, Top / Middle / Bottom, Center, Label gap) did no
 
 ---
 
+## Customer Files rows show the floor survey date, and nothing else (DECIDED Tim, Dec 2, 2026)
+
+Tim: "Sean Calvert says today's date and time. That is not when I did the floor level survey. That might be the last time that I adjusted it... I want the date on this screen to be when I did the floor survey. No other date."
+
+- The date on a Customer Files row is the Floor Survey's survey date, as a plain date ("Nov 21, 2026"). It is not when the file was last saved, and carries no time.
+- A job with no survey date shows no date.
+- The list is still ordered by last change, which is a different thing from the date shown. The Customer File home card still says "Updated" with its own time; this decision is about the list.
+- Test: `tests/customer-files-row-survey-date.mjs`.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

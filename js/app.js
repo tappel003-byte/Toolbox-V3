@@ -1196,6 +1196,12 @@
     return String(entry.createdAt || '').trim();
   }
 
+  /** The day the floor survey was done, as set in Floor Survey. Nothing else is a survey date. */
+  function floorSurveyDateOf(record) {
+    const survey = record && record.floorSurvey;
+    return survey && typeof survey.inspectionDate === 'string' ? survey.inspectionDate.trim() : '';
+  }
+
   function formatFieldWorkDate(value) {
     const text = String(value || '').trim();
     if (!text) return '';
@@ -1843,7 +1849,11 @@
     }
     const updated = document.createElement('span');
     if (!isVisitRecord(record)) {
-      updated.textContent = formatUpdated(record.updatedAt);
+      // The one date on a row is the day the floor survey was done (Tim,
+      // Dec 2, 2026: "the date that's being shown is the last time I touched
+      // it. That's not what I want... No other date."). Not when the file was
+      // last saved. A job with no survey date shows none.
+      updated.textContent = formatFieldWorkDate(floorSurveyDateOf(record));
       meta.appendChild(planState);
       meta.appendChild(updated);
     } else {
