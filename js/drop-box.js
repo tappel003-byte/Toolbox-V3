@@ -174,8 +174,17 @@
       });
     });
 
+    // A photograph taken off the report (the X on a Pictures sheet) is not "in the report", so it does
+    // not come back in through the Distress Survey's list.
+    const takenOff = Object.create(null);
+    (pages || []).forEach(function (page) {
+      const gone = page && page.meta && Array.isArray(page.meta.removedPhotoKeys) ? page.meta.removedPhotoKeys : [];
+      gone.forEach(function (key) { takenOff[key] = true; });
+    });
+
     if (window.ToolboxReportEvidence && typeof window.ToolboxReportEvidence.listDistressPhotos === 'function') {
       (window.ToolboxReportEvidence.listDistressPhotos(record) || []).forEach(function (photo) {
+        if (takenOff[photo.key] || takenOff[photo.id]) return;
         add({
           id: photo.id || photo.key || ('distress-' + photo.displayNumber),
           key: photo.key,

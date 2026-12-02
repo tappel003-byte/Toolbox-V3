@@ -893,6 +893,7 @@ Tim: "I don't want this picture from Quick Capture anymore, and I can't delete i
 - Every photograph on a Pictures sheet has a small ✕ in the editor (never printed). It takes the photo off the report and nothing else.
 - A Distress photograph stays in Distress. The report remembers it as taken off (`meta.removedPhotoKeys` on the page), so opening the report does not put it back.
 - A Quick Capture photograph is also un-ticked on the Customer File, so Photo folders agrees. Ticking it again puts it back.
+- Share files: from Report Builder, a photograph taken off the report is not put back in the photos zip through the Distress list. From the Customer File the zip is still the Distress photos only; Quick Capture is not in it.
 - Test: `tests/report-pictures-remove-photo.mjs` (written; not run, the sandbox would not start a test server).
 
 ---
