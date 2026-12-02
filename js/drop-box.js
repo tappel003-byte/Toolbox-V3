@@ -214,9 +214,43 @@
     return list;
   }
 
-  async function reportPhotos(record, pages) {
+  async function reportPhotos(record, pages, withQuickCapture) {
     const list = await hydratePhotoBytes(collectPhotoEntries(record || {}, pages || []));
-    return list.filter(function (p) { return p && p.dataUrl && String(p.dataUrl).indexOf('data:image/') === 0; });
+    const have = list.filter(function (p) { return p && p.dataUrl && String(p.dataUrl).indexOf('data:image/') === 0; });
+    if (!withQuickCapture) return have;
+    // Quick Capture lives in the File Cabinet and this device may hold a thumbnail only, so the
+    // full-size bytes are fetched when the zip is built, not when this dialog opens.
+    const quick = record && record.distress && Array.isArray(record.distress.quickCapture)
+      ? record.distress.quickCapture : [];
+    quick.forEach(function (item) {
+      if (!item || !item.id) return;
+      have.push({ id: item.id, title: 'Quick Capture', dataUrl: '', mediaId: item.id, lazy: true });
+    });
+    return have;
+  }
+
+  /** The stored full-size bytes of a Quick Capture photo: this device first, then the File Cabinet. */
+  async function quickCaptureBytes(id) {
+    const evidence = window.ToolboxReportEvidence;
+    if (evidence && typeof evidence.readDistressMedia === 'function') {
+      try {
+        const local = await evidence.readDistressMedia(id);
+        if (typeof local === 'string' && local.indexOf('data:image/') === 0) return local;
+      } catch (_) {}
+    }
+    if (window.ToolboxDB && typeof window.ToolboxDB.getMedia === 'function') {
+      try {
+        const media = await window.ToolboxDB.getMedia(id);
+        if (typeof media === 'string' && media.indexOf('data:image/') === 0) return media;
+      } catch (_) {}
+    }
+    if (window.ToolboxSync && typeof window.ToolboxSync.fetchRemotePhoto === 'function') {
+      try {
+        const remote = await window.ToolboxSync.fetchRemotePhoto(id);
+        if (typeof remote === 'string' && remote.indexOf('data:image/') === 0) return remote;
+      } catch (_) {}
+    }
+    return '';
   }
 
   /** One image per level that has a plan, as stored in the Customer File. */
@@ -243,11 +277,19 @@
   async function buildPhotosZip(photos, name, onProgress) {
     if (typeof window.JSZip !== 'function') throw new Error('Zip support is not available in this session.');
     const zip = new window.JSZip();
+    let added = 0;
+    let missed = 0;
     for (let i = 0; i < photos.length; i += 1) {
-      const blob = await fetch(photos[i].dataUrl).then(function (res) { return res.blob(); });
-      zip.file('Photo-' + pad2(i + 1) + '.' + extFor(photos[i].dataUrl), blob, { binary: true });
       if (onProgress) onProgress('Gathering photograph ' + (i + 1) + ' of ' + photos.length + '…');
+      let dataUrl = photos[i].dataUrl;
+      if (!dataUrl && photos[i].lazy) dataUrl = await quickCaptureBytes(photos[i].mediaId);
+      if (!dataUrl) { missed += 1; continue; }
+      const blob = await fetch(dataUrl).then(function (res) { return res.blob(); });
+      added += 1;
+      zip.file('Photo-' + pad2(added) + '.' + extFor(dataUrl), blob, { binary: true });
     }
+    if (!added) throw new Error('None of the photographs could be read from this device or the File Cabinet.');
+    if (missed && onProgress) onProgress(missed + ' photograph' + (missed === 1 ? '' : 's') + ' could not be read and ' + (missed === 1 ? 'was' : 'were') + ' left out.');
     // Photographs are already compressed; storing them is faster and no bigger.
     const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE', streamFiles: true }, function (meta) {
       if (onProgress) onProgress('Zipping photographs… ' + Math.round(meta.percent) + '%');
@@ -352,7 +394,7 @@
     root.addEventListener('click', function (e) { if (e.target === root) close(); });
 
     let photos = [];
-    try { photos = await reportPhotos(record, opts.pages); } catch (_) { photos = []; }
+    try { photos = await reportPhotos(record, opts.pages, !inReport); } catch (_) { photos = []; }
     let plans = [];
     try { plans = await levelPlans(record); } catch (_) { plans = []; }
 
@@ -427,10 +469,10 @@
       card.appendChild(el('label', { class: 'db-row' }, [
         photosBox,
         el('div', {}, [
-          el('strong', { text: inReport ? 'Photographs in the report (zip)' : 'Distress Survey photographs (zip)' }),
+          el('strong', { text: inReport ? 'Photographs in the report (zip)' : 'Distress Survey and Quick Capture photographs (zip)' }),
           el('span', { text: photos.length
             ? photos.length + ' photograph' + (photos.length === 1 ? '' : 's') + ', full size, numbered ' + (inReport ? 'like the report.' : 'in order.')
-            : (inReport ? 'There are no photographs in the report.' : 'There are no Distress Survey photographs on this job.') }),
+            : (inReport ? 'There are no photographs in the report.' : 'There are no Distress Survey or Quick Capture photographs on this job.') }),
         ]),
       ]));
 
@@ -586,7 +628,7 @@
       if (state.pdf) files.push({ file: state.pdf, label: 'Report (PDF)' });
       if (wantsPhotos) {
         const zipFile = await buildPhotosZip(photos, 'Photos-' + slug(address || residence) + '.zip', say);
-        files.push({ file: zipFile, label: inReport ? 'Photographs in the report (ZIP)' : 'Distress Survey photographs (ZIP)' });
+        files.push({ file: zipFile, label: inReport ? 'Photographs in the report (ZIP)' : 'Distress Survey and Quick Capture photographs (ZIP)' });
       }
       if (wantsPlans) {
         for (let i = 0; i < plans.length; i += 1) {

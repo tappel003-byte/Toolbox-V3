@@ -281,7 +281,7 @@ const fileCtx = await page.evaluate(() => {
 });
 check('Opened from the Customer File, it needs no report', fileCtx.zone && /Drop files here/.test(fileCtx.zoneText));
 check('The floor plans choice counts the levels and names them', fileCtx.plansOn && /1 level: Main Level/.test(fileCtx.plansText), fileCtx.plansText.replace(/\n/g, ' '));
-check('The photo choice is the Distress Survey\'s, and off when there are none', fileCtx.photosOff && /Distress Survey photographs/.test(fileCtx.photosText) && /no Distress Survey photographs/i.test(fileCtx.photosText), fileCtx.photosText.replace(/\n/g, ' '));
+check('The photo choice is the Distress Survey\'s, and off when there are none', fileCtx.photosOff && /Distress Survey and Quick Capture photographs/.test(fileCtx.photosText) && /no Distress Survey or Quick Capture photographs/i.test(fileCtx.photosText), fileCtx.photosText.replace(/\n/g, ' '));
 
 // drag and drop (a synthetic drop with real File objects, the way the browser delivers one)
 const drag = await page.evaluate(() => {
