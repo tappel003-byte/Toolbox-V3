@@ -944,6 +944,9 @@
       var keys = page.meta && Array.isArray(page.meta.photoKeys) ? page.meta.photoKeys.slice() : [];
       var kept = keys.filter(function (key) { return !!photoByKey[key]; });
       kept.forEach(function (key) { knownKeys[key] = true; });
+      // Taken off the report on purpose: not put back when the report opens.
+      (page.meta && Array.isArray(page.meta.removedPhotoKeys) ? page.meta.removedPhotoKeys : [])
+        .forEach(function (key) { knownKeys[key] = true; });
       page.meta = page.meta || {};
       page.meta.photoKeys = kept;
       refreshCaptions(page, kept.map(function (key) { return photoByKey[key]; }));
@@ -1418,6 +1421,14 @@
         viewBtn.setAttribute('aria-label', 'View ' + photoLabel(photo.displayNumber, photo));
         viewBtn.textContent = 'View';
         frame.appendChild(viewBtn);
+        var removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'rb-pictures-page__remove';
+        removeBtn.setAttribute('data-rb-photo-remove', photo.key || '');
+        removeBtn.setAttribute('aria-label', 'Take ' + photoLabel(photo.displayNumber, photo) + ' off the report');
+        removeBtn.title = 'Take off the report';
+        removeBtn.textContent = '\u2715';
+        frame.appendChild(removeBtn);
       }
       cell.appendChild(frame);
       var label = document.createElement('figcaption');
@@ -7552,6 +7563,45 @@
       if (!cell) return;
       event.preventDefault();
       openReportPhotoViewer(cell.getAttribute('data-photo-key') || '');
+    });
+
+    // Take a photograph off the report (Tim, Dec 2, 2026: "I don't want this
+    // picture ... and I can't delete it"). Report only: Distress keeps its
+    // photograph. A Quick Capture photo is also un-ticked in Photo folders so
+    // the two agree; ticking it again brings it back. A Distress photo is
+    // remembered as removed so reopening the report does not put it back.
+    sheetEl.addEventListener('click', function (event) {
+      var removeBtn = event.target.closest('[data-rb-photo-remove]');
+      if (!removeBtn) return;
+      if (presentDeck || inkTool) return;
+      event.preventDefault();
+      event.stopPropagation();
+      var key = removeBtn.getAttribute('data-rb-photo-remove') || '';
+      var current = activePage();
+      if (!key || !current || current.type !== 'pictures') return;
+      current.meta = current.meta || {};
+      var keys = Array.isArray(current.meta.photoKeys) ? current.meta.photoKeys : [];
+      current.meta.photoKeys = keys.filter(function (k) { return k !== key; });
+      if (current.evidence && Array.isArray(current.evidence.photos)) {
+        current.evidence.photos = current.evidence.photos.filter(function (p) { return p && p.key !== key; });
+      }
+      if (key.indexOf('qc:') === 0) {
+        var qcId = key.slice(3);
+        var quick = workingRecord && workingRecord.distress && Array.isArray(workingRecord.distress.quickCapture)
+          ? workingRecord.distress.quickCapture : [];
+        quick.forEach(function (item) {
+          if (item && item.id === qcId) { item.tagged = false; item.reportTag = false; }
+        });
+        if (workingRecord && workingRecord.distress) {
+          workingRecord.distress.updatedAt = new Date().toISOString();
+        }
+      } else {
+        var gone = Array.isArray(current.meta.removedPhotoKeys) ? current.meta.removedPhotoKeys : [];
+        if (gone.indexOf(key) < 0) gone.push(key);
+        current.meta.removedPhotoKeys = gone;
+      }
+      markDirty();
+      renderPages();
     });
 
     sheetEl.addEventListener('click', function (event) {

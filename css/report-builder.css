@@ -2289,6 +2289,33 @@ body.report-builder-open .canvas {
   outline-offset: 1px;
 }
 
+/* Take the photograph off the report; editor only, never printed. */
+.rb-pictures-page__remove {
+  position: absolute;
+  top: 0.35em;
+  left: 0.35em;
+  z-index: 2;
+  appearance: none;
+  margin: 0;
+  padding: 0.2em 0.5em;
+  border: 1px solid rgba(7, 40, 61, 0.55);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #8a1c1c;
+  font: inherit;
+  font-size: clamp(10px, 1.2cqb, 12px);
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.rb-pictures-page__remove:hover,
+.rb-pictures-page__remove:focus-visible {
+  background: #fff;
+  outline: 2px solid #8a1c1c;
+  outline-offset: 1px;
+}
+
 /* One line, always: "Photograph 12" wrapping in one cell and not in the next
    would move that cell's picture, which is the same fault as a long caption. */
 .rb-pictures-page__label {

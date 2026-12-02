@@ -886,6 +886,17 @@ Tim, on his Quick Capture photos: "I need to just be able to thumb through the p
 
 ---
 
+## Report Builder Pictures: a photograph can be taken off the report (DECIDED Tim, Dec 2, 2026)
+
+Tim: "I don't want this picture from Quick Capture anymore, and I can't delete it." A Pictures page had a View button and a caption and nothing else.
+
+- Every photograph on a Pictures sheet has a small ✕ in the editor (never printed). It takes the photo off the report and nothing else.
+- A Distress photograph stays in Distress. The report remembers it as taken off (`meta.removedPhotoKeys` on the page), so opening the report does not put it back.
+- A Quick Capture photograph is also un-ticked on the Customer File, so Photo folders agrees. Ticking it again puts it back.
+- Test: `tests/report-pictures-remove-photo.mjs` (written; not run, the sandbox would not start a test server).
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.
