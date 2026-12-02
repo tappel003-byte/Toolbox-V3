@@ -7,6 +7,19 @@ Durable decisions already established in `VISION.md`, recorded here for quick re
 - **Toolbox** is the product name. "V3" is the repository/development-generation name only and must never become product branding.
 - The **Customer File** is the central organizing object inside Toolbox — the cabinet metaphor's "file."
 
+## Plan of Repair drawing surface (DECIDED Tim, Nov 10, 2026)
+
+- Plan of Repair should work like PowerPoint for drawing: select, move, format, group, align, text.
+- Rebuild the Plan of Repair **drawing surface** on a pinned, vendored **Fabric.js 5.3.0** (MIT) release in-repo (`js/vendor/fabric.min.js`) — not a CDN, and offline via `sw.js` `STATIC_SHELL`. Scope is Plan of Repair only; Report Builder and `js/report-overlay.js` are not changed.
+- Existing Plan of Repair drawings convert automatically to the Fabric-backed format without loss. Keep the original overlay data until the converted drawing has saved successfully.
+
+## ONLY Tim promotes (DECIDED Tim, Nov 1, 2026)
+
+- **Only Tim** may put any build in front of live users (Cloudflare Promote / Production Active / 100% traffic).
+- Cursor, `cursor[bot]`, Workers Builds auto-activate, and any agent action that makes Production Active without Tim clicking Promote are forbidden. A merge that auto-activates Production **is** promoting — do not do it.
+- Workflow remains: build → merge when Tim asked into the agreed integration branch → **Tim promotes**. Do not change the landing branch midstream. After the asked-for merge, stop.
+- Full hard list lives in `AGENTS.md` § “ONLY Tim promotes”.
+
 ## V3 vs. V2
 
 - V3 is a clean rebuild, not a bolt-on to V2. V2 is evidence/reference only, not V3's architecture.
@@ -14,6 +27,11 @@ Durable decisions already established in `VISION.md`, recorded here for quick re
 - Proven field behavior is presumed correct and carries a high burden of proof before it changes.
 - The standalone repositories (`field-reporter-pro`, `floorplan-topo-maker`) remain untouched, permanent field fallbacks — not just historical reference.
 
+## Shipping / branches (DECIDED Tim, Nov 1–6, 2026)
+
+- **Integration branch:** `claude/milestone-1-customer-file-qv5ybf`. Ordinary feature PRs merge there. Not `main`.
+- **Only Tim promotes** to live Production. Agents merge when asked; they never promote, never deploy Access, and never treat merge-to-`main` as a safe “merge only” step — Nov 5 confirmed bot merges to `main` can publish live.
+- Bring-to-`main` happens only when Tim explicitly asks for promote-prep, after the work is on the integration branch.
 
 ## One layout record (CHANGED by Tim, Oct 22, 2026)
 
@@ -139,9 +157,10 @@ Concrete Customer File record ownership for later app plug-in. Architecture is c
   **Out of this slice:** Pen Log / drawing toolbar, picture pages polish, epoch divider banners, side-by-side epoch pages, mark-complete + date, Report Builder startup questionnaire, full PowerPoint-like flexibility beyond adapting these assembled pages.
 - **Report edit ownership (decided Tim, Oct 1, 2026; staging clarified Oct 2, 2026):** Pin/placement moves are fixed in Distress Survey. Reading/measurement changes are fixed in Floor Survey. Source apps may **stage and drop** slides into the report (seeded from source text). **Deliverable wording after drop-in is edited in Report Builder** — captions, descriptions, discussion, labels under photos, and similar. Report text edits do **not** write back into Distress or Floor Survey. Jump links are for source fixes and return to the report, not a second forever-home for report prose.
 - **Second implementation slice — AUTHORIZED (Tim, Oct 1, 2026).** Build and ship:
-  1. **Autosave Report Builder to the Customer File** (`record.reportBuilder`) so page order, assembled structure, and report wording persist locally and sync as the report component. Do not store photo/plan binary evidence inside the report document — rehydrate those from Distress / Floor Survey on open. Autosave is immediate/offline-capable like other Customer File work.
+  1. **Autosave Report Builder to the Customer File** (`record.reportBuilder`) so page order, assembled structure, and report wording persist locally and sync as the report component. Do not store photo/plan binary evidence inside the report document — rehydrate those from Distress / Floor Survey on open. Autosave is immediate/offline-capable like other Customer File work. **Distress photo annotations apply on rehydrate (DECIDED Tim, Nov 25, 2026):** Annotate ink lives as `pin.photoStrokes[photoId]` beside the original bytes (same as Distress capture / ZIP export). Report Builder composites those strokes onto the photo when assembling evidence for Pictures and Distress sheets. It does not bake a second media id and does not leave the report on the unmarked capture. **Host jump-return must finish persist first:** "Back to Report Builder" awaits `hostPersistSurvey` before the iframe is torn down, the same way Back to Customer File already did — otherwise the strokes never reach the Customer File and the report keeps the unmarked capture.
   2. **Came-from-Report-Builder jump return** — **Back to Report Builder** sits in the same top bar as `‹ Customer File`, only when the investigator arrived from Report Builder (session origin). Return restores the report page they left. Not permanent capture chrome; not desktop detection.
   3. **Pictures pages with descriptions** — Mitchell-style fixed grid with real Distress photos; **Photo NN** + caption/description under each image; captions editable on the report sheet (report-owned text). Seed captions from Distress observation text. Picture Locations (plan + table) is **not** in this slice.
+     - **Captions follow Distress until edited (Tim, Nov 25, 2026: "I fixed it directly in the DS app"):** each Pictures page remembers the pin wording a caption was copied from (`reportText.captionSeeds`). A caption still equal to that wording follows the pin when it is corrected in Distress; a caption typed in Report Builder is never overwritten. A report saved before seeds were kept starts following only the captions that match their pin at the time it is next opened; one that differs is treated as typed.
   4. **Reconcile on open** — when Distress/Floor gains new pins/photos/figures (e.g. Quick Capture pulled into Distress), reopen compares saved report pages to current source: keep existing report pages and wording; add pages/slots for new source items. Do not silently wipe investigator report text.
   **Out of that slice:** Picture Locations page, Pen Log / drawing toolbar, epoch divider banners, side-by-side epoch pages, mark-complete + date, Report Builder startup questionnaire.
 - **Report Builder Picture Locations / Pen Log (authorized Tim, Oct 1, 2026):** Finish the native Pen Log page that was drafted in PR #91 and integrate it with current Report Builder on main. One page per Distress level with pins: plan, numbered pins, Photo / # / Location / Notes schedule, title “Figure N” + “Picture/Damage Locations”. Report notes persist on the report component (`reportBuilder.penLog.notes` and page `reportText.notes`) and do not write back to Distress. Drawing toolbar remains out of scope.
@@ -151,6 +170,7 @@ Concrete Customer File record ownership for later app plug-in. Architecture is c
   **Out of this slice:** Full field Topo tool parity in Report Builder; Picture Locations staging button (Pen Log pages may already exist from prior auth); free-form distortion; CRDT/live collaboration.
 - **Formatting rebuild — AUTHORIZED (Tim, Oct 2, 2026).** Keep plumbing; remove fake composition toolbar; rebuild sheet layouts from real report screenshots via talk-through placement. Do not reintroduce placeholder drawing tools. Page-type visual rebuilds are authorized when Tim supplies the screenshot for that page.
 - **Title page — AUTHORIZED (Tim, Oct 3, 2026).** Mitchell title layout: filled movable boxes (Prepared For, identity/address, date/corrected, CONTENTS, site overview); Google Maps link from address; paste/replace overview image; Lock on `reportBuilder.coverLayout`. No separate Contents sheet. Assemble order: Cover → Discussion → Floor figures → Picture Locations; Pictures via Put on report. Figure numbers for every slide after Discussion follow page order.
+- **Cover identity tracks Customer Information (DECIDED Tim, Nov 25, 2026).** Name, email, phone, and address on the title page re-read from the live Customer File every time Report Builder opens. They must not stay frozen on the first seed saved into `reportBuilder` cover `reportText`. Survey date, corrected note, and CONTENTS wording remain report-owned.
 
 ## Diagnostics
 
@@ -219,13 +239,21 @@ These notes preserve active product possibilities so they are not lost. They are
 - **File Cabinet:** Cloudflare (Worker + private R2) is the shared, transfer, and filed location, and the device-loss mirror of the active working Customer File. It is not the live editing authority and not a second concurrent editor. Devices do **not** keep complete synchronized copies of the entire Cabinet. Cloud-only files are normal. Local-only drafts are normal until placed in the Cabinet. A device may keep a complete local safety copy of a file it already holds.
 - **Quiet mirror (decided Sept 24, 2026):** when online, the active working Customer File is quietly mirrored to the File Cabinet for device-loss protection. This is not later polish. It does not replace Sync Now.
 - **Autosave** = ongoing local work; immediate and offline-capable. It is not the field checkpoint and it is not cloud sync.
-- **Field Save checkpoint (decided Sept 24, 2026):** a deliberate Save in integrated Floor Survey or Distress Survey creates or replaces **one** protected field checkpoint for that survey. Repeated Save replaces the prior checkpoint; do not create Save 1/2/3 histories. Write the replacement successfully before retiring the previous checkpoint. The checkpoint holds the structured information needed to reconstruct that survey, plus its recovery visual/PDF as applicable. Existing photos, plans, and other media are referenced, not duplicated. The checkpoint syncs to Cloudflare / File Explorer as recovery material. Check Out must not automatically download or materialize it as the normal working survey. Floor Survey’s recovery PDF is the existing checkpoint. Distress follows the same principle without a change to protected capture flow or to `field-reporter-pro`.
+- **Field Save checkpoint (decided Sept 24, 2026):** a deliberate Save in integrated Floor Survey or Distress Survey creates or replaces **one** protected field checkpoint for that survey. Repeated Save replaces the prior checkpoint; do not create Save 1/2/3 histories. Write the replacement successfully before retiring the previous checkpoint. The checkpoint holds the structured information needed to reconstruct that survey, plus its recovery visual/PDF as applicable. Existing photos, plans, and other media are referenced, not duplicated. The checkpoint syncs to Cloudflare / File Explorer as recovery material. Check Out must not automatically download or materialize it as the normal working survey. Floor Survey’s recovery PDF is the existing checkpoint. Distress follows the same principle without a change to protected capture flow or to `field-reporter-pro`. **Built for Distress (authorized easy win):** deliberate Save writes one `dsrec_*` JSON snapshot on the distress component (`fieldCheckpointMediaId`); autosave does not; capture flow and pin numbering are untouched. A person-facing Distress survey PDF/picture for Explorer remains a separate slice.
 - **Sync Now** = the manual confidence/safety action after poor signal. It updates cloud copies of this device’s **local working** Customer Files and required media. It must say **“Sync complete.”** when changes upload and **“Everything is already synced.”** when nothing changed. A failure must not be worded as success. Sync success is not local inventory == cloud inventory. Sync must **not** auto-materialize every remote-only Customer File.
 - **Check Out** transfers exclusive editing authority to the receiving device (user + device). The checkout foundation is in the repository. Other devices may retain complete local safety copies; after they learn the file is checked out elsewhere those copies are gray/read-only and cannot mutate or sync over it. **File Explorer** is the server back door. It is not a second Customer File editor — it does not edit survey data, check a file out as ordinary work, or materialize a working copy. It is where the two back-door actions live: **Take Over** and **Delete** (CHANGED by Tim, Oct 22, 2026).
 - **Check In** on the editing device syncs, verifies the Cabinet copy, and releases exclusive authority. It never cloud-deletes. The foundation in the repository also removes that device’s own working copy; that removal is not Trash and does not delete another device’s safety copy. Sync while checked out backs up without releasing.
 - **Later local-copy cleanup (decided, not current work):** after another device’s work is released and the File Cabinet copy is verified complete, the older local device may offer Remove From This Device / Keep Local Copy / Archive as Revision. Do not implement it in ordinary work. Remove From This Device is local-only and is not Trash.
 - **Component-level synchronization:** Customer Information, Plans/Canvases, Distress, Floor Survey, Diagnostics, and Report Builder sync independently and obey the same lifecycle. Component LWW remains defensive/recovery plumbing. Exclusive checkout prevents normal multi-writer editing.
 - Plans and Distress photos must synchronize as **actual media**, not references alone.
+- **Quick Capture photos and Job Walk video live in the File Cabinet, not on Check Out (DECIDED Tim, Nov 9, 2026).** Explicit exception to the line above for Quick Capture photographs (Distress Quick Capture and Job Walk photos in folder `"Job Walk"`) and Job Walk walk-around video clips. **Distress pin photos and plans are not part of this exception** — they still travel with the Customer File as real bytes; apps and reports depend on them.
+  1. Videos upload only on a deliberate **Upload videos** button, never automatically (quiet mirror / Sync Now / Check Out). After upload they live in the File Cabinet and are viewable in File Explorer.
+  2. Videos are **not** checked out with the Customer File. They stay with the file in the Cabinet / File Explorer and download only when specifically requested, never automatically.
+  3. Quick Capture photos likewise do **not** go back and forth with Check Out / Check In. They remain viewable in File Explorer even while the file is checked out elsewhere, and download separately only when requested.
+  4. Check Out brings a **small thumbnail** per Quick Capture photo (Worker explore thumbnail route / Images binding; fall back cleanly if the binding is absent) so the list browses offline. Tapping a thumbnail opens that photo in File Explorer without downloading full bytes.
+  5. To use specific Quick Capture photos (e.g. in a report), Tim **tags** them and downloads only those at full size into the local Customer File.
+  6. Distress pin photos and plans continue to sync as actual media with the Customer File.
+  - **Open (safer defaults until Tim decides):** after a video uploads, **keep** the clip on the phone; Job Walk **audio** notes still travel with the file like typed notes (not treated like photos/video).
 - After a Customer File is local on a device, that device must open and work on it offline without cloud dependency. A gray read-only copy may still be viewed offline; it must not mutate or sync over a checkout held elsewhere.
 - Authentication may be required to Sync Now; it must **not** be required to open or use already-local Customer Files offline.
 - **Starting access:** Cloudflare Access for Tim and Lee (small authorized set). No SaaS tenancy, roles, invitations, billing, or per-file ACL product.
@@ -328,7 +356,7 @@ Authorized by Tim after the design was talked through: "It might be best to star
   - **Figure N stays in the upper left of the drawing area**; the drawing title there goes, because the rail carries it.
   - **The north arrow lives at the top of the rail, and stays rotatable (DECIDED Tim, Oct 8, 2026).** It is reference matter like everything else in the rail, and moving it there clears the last floating object off the drawing. Rotation stays because north is not always up.
   - **The north mark is variation F** (DECIDED Tim, Oct 8, 2026): a slim two-tone north point inside one open ring, with the N standing above it. Chosen over G, whose pointer breaks the ring, because that overhang sweeps outside the circle as the mark turns and needs clearance the rail has not got.
-  - **Order in the rail, top to bottom:** compass rose with N above it, residence and address, drawing title, survey date and "corrected for flooring differences", relative readings per level, and the Sandia Geo mark alone at the foot.
+  - **Order in the rail, top to bottom:** compass rose with N above it, residence and address, drawing title, survey date and "corrected for flooring differences", relative readings per level, the drain/watch explanatory line when the figure has those readings (same wording as Field Topo’s under-map note), and the Sandia Geo mark alone at the foot.
   - **Figure N is in the rail, and nowhere else (DECIDED Tim, Oct 21, 2026).** Tim: it "does not need to be in the upper left-hand corner anymore now that we have the title block — the title block solved lots of problems." Nothing is left in the drawing's upper left; the rail carries the number once, above the mark.
     - This settles two bullets written the same day that said opposite things — one that Figure N is in the upper left and only there, one that it appears twice deliberately. Both are superseded by the line above.
     - On an imported sheet the upper-left number had already stopped drawing: that code only ran on a sheet before Import. So this removes a number from a placeholder and a contradiction from the record.
@@ -514,6 +542,7 @@ Found by tracing Check In and Check Out end to end after a Check Out failed repe
 - **A cloud-only job can be moved to Trash from the Cabinet.** The capability existed and had no way in: the only route to Trash ran through a device's own working copy, so a job you did not want on the device — an empty one, a mistake — could not be deleted at all. Check Out first, then delete, and an empty job may not even check out.
 - **It is the Trash the Cabinet already has, not a permanent delete.** Restore and Delete permanently both live in that Trash and the 120-day retention intent stands. The action is drawn only where the move is allowed — no copy on this device, no lease on it, not already trashed — so it never offers something that will be refused.
 - **It sits behind the row's own ••• menu, not beside Check Out.** Two buttons on one row wrapped the address and the date on a phone; the working surface comes before the chrome. Same menu the Customer Files rows already use.
+- **On-this-device ••• Delete gate (DECIDED Tim, Nov 7, 2026).** List ••• still centers on Check In. It also gatekeeps delete: if the file has **no** Distress pin locations with pictures and **no** Floor Survey points, **Delete** removes it locally from that menu. If it has either, the menu shows a short note that the file can only be deleted from Explorer because it has customer data. A floor plan alone is **not** that bar.
 - **File Explorer stays read-only** and now says where deleting happens, so looking for it there is no longer a dead end.
 
 ---
@@ -595,6 +624,283 @@ Found by tracing Check In and Check Out end to end after a Check Out failed repe
 
 ---
 
+## Survey date: always reachable, never silent (DECIDED Tim, Nov 12, 2026)
+
+Tim: "Being able to add a survey date and making it very easy to do that is a very important thing... if we miss it in the field... I think I've probably missed it in the field numerous times... I'm working on a report and I need the date in it." The date could only be set on the Boundary & exclusions screen and was not shown again once a boundary existed, so it could not be added afterwards.
+
+Capture-app changes named for approval (`floor-survey/AGENTS.md`) and approved by Tim in the same message:
+
+- **⋯ → Survey date is the first item**, in every mode. It shows the saved date, or "not set" in amber, and opens a date field with a **Today** button. Any time, after the fact included.
+- **An amber dot on ⋯** while the date is empty, so the way to set it is visible without opening anything.
+- **One slim bar under the top bar — "Survey date not set" with a date field and Today — once the first point is down and the date is still empty.** It does not block capture and has no dismiss: it goes when a date is set. It is not shown before the first point (protect the canvas).
+- **Nothing sets "today" silently.** Opening a survey never fills the date; Today is a tap. (Unchanged: `tests/floor-survey-date.mjs`, "Brand-new survey has NO silent today date".)
+- **A date typed by hand is saved after typing pauses,** and half-typed years are ignored; a date picked from the calendar lands at once.
+- Unchanged: the "Inspection date" control on Boundary & exclusions. It is the same value, `floorSurvey.inspectionDate`; the report title block reads it live.
+
+Tests: `tests/survey-date-menu.mjs` (⋯ item, amber flag, bar, typed dates, change afterwards, Today, and the date appearing on the report sheet).
+
+## Report Builder: Legend and H/L/Δ pill gestures (DECIDED Tim, Nov 12, 2026)
+
+Tim: "When I click it, that opens up and I can't move it around. Sometimes you can't move it around, sometimes you can, sometimes that little plus or minus shows up." Cause: press-and-hold for the size − / + box cancelled the drag, so a slow mouse press opened the box instead of moving the piece, a plain click did nothing, and a zoomed slide switched dragging off.
+
+- **Mouse and pen:** a drag moves the piece at once, a slow press included. A plain click (about 4 px of jitter allowed) opens the size − / + box; clicking the same piece again closes it.
+- **Touch keeps press-and-hold** for the size box.
+- **The Legend and the H/L/Δ pill move while the slide is zoomed.**
+
+Tests: `tests/report-pill-gesture.mjs`.
+
+---
+
+## New Customer File saves only once it names the job; Personal or Business (DECIDED Tim, Nov 13, 2026)
+
+Tim: "There's a lot of new customer files in this... there's no information in there." Tapping + New Customer File saved a blank file at once and the quiet mirror uploaded it 1.2 seconds later, so every abandoned tap left an empty entry in the File Cabinet.
+
+- **A new file is not saved, and so not synced, until it has a name (first or last), a company, an address or a floor plan.** Phone is not required: a business, a walk-in or an address-only job may not have one. Until then the screen says "Not saved yet — add a name, company or address". Opening it and walking away, or Back / Done on it, leaves nothing. After the first save, autosave works as before.
+- **Personal | Business switch on Customer & property.** One record, two views of the same fields. Personal is today's form. Business puts Company first, makes first / last name the contact person ("Contact first name", "Contact last name"), and adds Contact title / role, with the phone and email labelled as the contact's. A business has no home phone or spouse / partner fields in view. Switching only changes what is shown: nothing typed is ever cleared. Stored as `customerType: 'business'` (absent or '' is personal, which is every older file) and `contactTitle`.
+- **A business is titled by its company** in the Customer Files list (contact person and title underneath), the File Cabinet and Explorer title, Job Walk / Initial Visit and Plan of Repair headers, the AI export, and the report (the report cover and rail read the company as written, not "<Word> Residence").
+- The new fields travel in the `customer` component through sync. The Worker accepts them unchanged; its searchable text file (`sync-worker/src/job-text.js`) does not yet read the title (a Worker deploy, not made).
+
+Tests: `tests/customer-type-and-new-file.mjs` (22), and a Business block in `tests/sync-client-through-worker.mjs`.
+
+---
+
+## Floor Survey H/L/Δ pill keeps its place on the plan (DECIDED Tim, Nov 13, 2026)
+
+Tim: "If I move it to lower left corner basically it needs to pin. Its relation to the plan." A capture-app behavior change, named and approved.
+
+- The pill's position is saved as a **share of the room it can move in** over the plan area (`{fx, fy}`, 0 to 1), not as screen pixels. A corner stays a corner and bottom-middle stays bottom-middle through portrait/landscape turns, on phone and tablet. Saved per level, as before.
+- An old pixel position is converted once and re-saved in the new form. Tap-for-size and drag behavior are unchanged.
+- The plan area is marked `data-plan-area` in `HostWorkspace.tsx` and the project route.
+
+Test: `tests/pill-pin-rotation.mjs` (15, real mouse, 390x844 and 844x390).
+
+---
+
+## Explorer map: Satellite look, place search, smooth zoom (DECIDED Tim, Nov 13, 2026)
+
+Tim: the Explorer map is for "I did a job in this area and I can't remember the job name." It was glitchy, bad on a phone, and zoomed on forever with no house to see. Desktop tool first, phone must look right.
+
+- **Map | Satellite.** Map is the existing Geoapify street map. Satellite is Esri World Imagery with Esri place names over it. The choice is remembered on this device. Esri needs no key from us today (the public imagery service); an optional `esriApiKey` in `js/config.js` switches to the keyed service.
+- **Search box** (top left of the map): a town or street, US only, leaning on New Mexico (Geoapify autocomplete, the key already in use). It moves the view and drops a marker. It never changes a job.
+- **Zoom is continuous** for pinch and wheel (the tiles scale under the fingers; the sharper level loads in behind, so there is no blank flash). The + / − buttons and a double tap still step a whole level. Zoom stops at level 18.
+- A lone pin carries its job's name from level 14 in (a label that would sit on another is left off).
+- Unchanged: pins, clustering, year chips, the list under the map, how jobs get coordinates, the Worker.
+
+Tests: `tests/explorer-map-places.mjs` (35, real mouse, keyboard and multi-touch), `tests/explorer-map-ui.mjs` (28, unchanged).
+
+---
+
+## Floor Survey: a reading can be tagged as a floor drain (DECIDED Tim, Nov 13, 2026)
+
+Tim, on a four-level vet clinic: floor drains are cast low on purpose, so a reading taken at one skews the topo. "Show the number but don't topo."
+
+- The Floor Survey keypad has a small **Reading ▾** menu in its upper-left. Its only special case is **Drain**. It starts on Reading every time the keypad opens, so a drain is picked for that one point and never has to be switched off. Tapping a saved point reopens the keypad on its own setting, so a drain can be fixed or turned back into an ordinary reading.
+- A drain reading (`isDrain` on the point) keeps its number and value on the plan, labelled **Drain** under the number (capture plan, topo, report figure, recovery PDF). It is left out of the contours, the High / Low and the range: the capture pill, Review, the report figure, Diagnostics, the Explorer summary, and the 3D surface. Review and the readings CSV list it as "Drain".
+- It is a per-point tag, not a zone. The drawn exclusion zones are unchanged and still work for areas.
+- Unchanged: how readings are taken, numbered and renumbered, base points, transitions. Not offered on base points or transition anchors.
+- The tag travels in the `floor` component like any other point field; no Worker change.
+
+Test: `tests/floor-survey-drain.mjs` (19, real mouse and keyboard on a phone-size screen).
+
+---
+
+## H/L/Δ pill: kept as a distance from the corner; Data button stays upper-left (DECIDED Tim, Nov 14, 2026)
+
+Tim, on a phone: he put the H/L/Δ pill beside the Data / Topo pill, turned the phone, and "it moved"; the Data (database) button jumped to the bottom-centre in landscape, on top of the pill. "The data stays put in the upper left."
+
+- The pill's place is saved against the plan area as a **distance in pixels from the nearest side and the nearest top or bottom** (or from the middle, for a chip put in the middle). It replaces the share-of-width form of Nov 13, which slid the pill away from fixed controls when the screen got wider. A corner stays a corner, and beside the Data / Topo pill stays beside it. Positions saved by earlier builds are converted once.
+- The Data button stays in the upper left in both orientations, under the top bar. In landscape its panel opens under it on the left (it opened bottom-right, above the old bottom-centre button).
+- Unchanged: dragging, tap for the size − / +, the panel's contents, portrait behaviour.
+
+Test: `tests/pill-pin-rotation.mjs` (25, real mouse, portrait and landscape).
+
+---
+
+## A drain reading is a ghost: parentheses, dashed box, a note under the map (DECIDED Tim, Nov 14, 2026)
+
+Tim, looking at the first drain on a real job (VCA): the drain needed to stand out as "not a data point". He weighed a yellow box and an asterisk, then chose the opposite: make it step back. "What if I drop the reading or make them transparent? ... Drain stays noted."
+
+- A drain reading is drawn as a **ghost**: no fill, a dashed outline, gray type, the number in **parentheses** like "(5.3)", and the small word **Drain** under it. On the capture plan, the topo screen, the report figure and the recovery sheet.
+- **Where the explanatory line lives (CHANGED by Tim, Nov 2026).** Field Topo keeps **one line under the map** when a level has a drain/watch: "( ) Drain reading, not included in the topo". On a report figure (composed still and live Report Builder slide) that same wording sits in the **title-block rail**, not on the plan — Tim: best in the title block. Presentation compose leaves it off the PNG and returns it as `specialNote` for the rail.
+- Unchanged: a drain is still left out of the contours, the High / Low and the range; the keypad menu; the number is still shown (not dropped).
+
+Test: `tests/floor-survey-drain.mjs`.
+
+---
+
+## Watch readings, and an off-surface reading has no box (DECIDED Tim, Nov 14, 2026)
+
+Tim, on slab curl: a slab that has curled up in one place is a real reading that should not be contoured (it would drag a bulge into the topo), and one worth watching over time. He also dropped the dashed box from the drain: "all of them do point the fact that [they are] not meant to be on there."
+
+- The keypad menu is **Reading / Drain / Watch**. The word was chosen from many ("Watch", "Watch", "Flag", "Marker" were the finalists; Watch is short, neutral, and says "look at this again"). It lives in one place (`SPECIAL_LABELS` in `floor-survey/src/lib/special-points.ts`), so a change is a one-line edit.
+- A Drain or a Watch reading is kept, numbered and shown, and is left out of the contours, the High / Low and the range (capture pill, Review, report figure, Diagnostics, Explorer summary, 3D). Saved on the point as `special: "drain" | "watch"`. A drain saved by the Nov 13 build (`isDrain`) reads as a drain.
+- **No box.** The number is in parentheses, gray, with a thin white outline so it reads on any contour colour, and the kind word under it ("Drain", "Watch"). Capture plan, topo screen, report figure, recovery sheet.
+- The explanatory line names only the kinds the level has: "( ) Drain readings, not included in the topo", "( ) Watch readings, ...", "( ) Drain and watch readings, ...". Field Topo draws it under the map; report figures put it in the title-block rail (see drain note location above).
+- Kept so a later survey can find and compare the same spots; no comparison is built.
+- The readings export has a `specialKind` column (replaces `isDrain`). No Worker change: the field travels in the `floor` component.
+
+Test: `tests/floor-survey-drain.mjs`.
+
+---
+
+## Floor page `areaId: legacy` resolves to the named boundary, not always Combined (CHANGED Tim, Nov 25, 2026)
+
+Saved reports used synthetic `areaId: "legacy"` for whole-level slides. Compose cannot find that id when the layer has named areas, so Print went blank. The Nov 24 remaps-to-Combined fix unblocked Print, but also turned **Main Floor** (and other named-boundary) pages into Combined while leaving their titles alone — Tim, on Haddow: "this is combined not main floor."
+
+- When `areaId` is `legacy` (or a page was left as Combined with a named `scopeTitle`), match `scopeTitle` to a closed named area on that canvas and keep `scope: area` with that area's id.
+- Only fall back to Combined when there is no name match (true whole-level legacy, or `scopeTitle` is Combined / Boundary N).
+- Unchanged: Present/Print must still draw a still; blank "unavailable" slides stay a failure.
+
+Tests: `tests/report-main-floor-not-combined.mjs`, `tests/report-print-legacy-stills.mjs`.
+
+---
+
+## Combined View source sticks (CHANGED Tim, Nov 25, 2026)
+
+A Combined View page could keep `scopeTitle: Combined View` / `scope: all` while its sole `views[0]` sat on a named boundary (e.g. Main Floor). Tim had to pick Combined in View source every open; it did not stay.
+
+- On open, a Combined View page with one view is healed back to `scope: all` / `areaId: null` on both meta and that view.
+- Changing View source on a single-view sheet also writes page meta (and title/rail) so the choice survives reopen.
+- Multi-view Combined sheets still keep per-view sources.
+
+Test: `tests/report-combined-source-sticks.mjs`.
+
+---
+
+## Floor sheet source: editor and Print agree (CHANGED Tim, Nov 25, 2026)
+
+Haddow Figure 1: started Combined, View source → Main Floor looked correct and Saved, reopen put View source back on Combined while the title still said Main Floor; Print/Present/Share drew Combined (all boundaries, no scale/pill) under that Main Floor title.
+
+- Sheet identity prefers an explicit `meta.scope=area` + areaId, then a title/rail that names a boundary, then Combined `scopeTitle`. Sole view is synced to that identity on open.
+- Print/Present compose uses page meta for sole-view sheets (not a drifted `views[0].scope=all`).
+- Area compose failure fails closed — never retries as whole-level Combined under a boundary title.
+
+Tests: `tests/report-main-floor-source-sticks.mjs`, plus neighbouring floor source suites.
+
+---
+
+## Floor sheet source: a named boundary can carry the id "legacy" (FIXED Tim, Dec 1, 2026)
+
+Haddow Figure 1: View source showed Main Floor in the editor, and Print/PDF drew Combined (all three boundaries) under the Main Floor title. Cause: Floor Survey's first boundary keeps the id `legacy` even after the surveyor names it "Main Floor", and every Report Builder helper treated any `legacy` id as the synthetic whole-level boundary. The editor drew the area from its id; Print could not find it and fell back to Combined. Earlier fixes only repaired sheet identity, which was never the problem.
+
+- Only an unnamed or "Boundary N" area with id `legacy` is synthetic. A named one is a real boundary and `legacy` resolves to it.
+- Test: `tests/report-legacy-named-main-floor.mjs`.
+
+---
+
+## Floor Survey: Done opens a close-out sheet (DECIDED Tim, Dec 1, 2026)
+
+Tim: "The first question is, are you done taking readings, yes or no? If it's no, then it goes back to taking readings. It means that someone pushed the button wrong." Done used to save and send the black-and-white contour straight away, and nothing said it did. A named change to the integrated capture app under the Oct 4 rule; the disk stays plain Save.
+
+- Done opens a sheet. Question one: "Are you done taking readings?" **No** closes it and changes nothing.
+- **Yes** shows the rest, as yes / no buttons, not toggles: **Save all readings** (the same save as the disk — readings and the recovery PDF — and a checkmark with the time once it really finished), **send the black-and-white contours to Distress Survey** (Yes by default), and when the level has more than one named boundary, **which one** (All boundaries, or one by name; a level that already carries a contour starts on its boundary). A missing survey date is flagged on the sheet.
+- **Finish** saves, then sends only if the answer is Yes, and says what it did. A save that does not finish stops everything and says so.
+- It closes out the level on screen. Each level gets its own Done.
+- Tests: `tests/floor-survey-closeout.mjs`; `tests/floor-survey-recovery-pdf.mjs` updated to go through the sheet.
+
+---
+
+## Floor sheet title follows the boundary's name (FIXED Tim, Dec 2, 2026)
+
+Calvert Figure 1: the boundary was named "Main Floor" after the report was assembled. The readings list showed it; the title block still said "Floor Level Survey / Floor Plan", because a whole-level sheet stored the level's name when it was assembled and never took the boundary's.
+
+- A whole-level sheet over one boundary shows that boundary's live name in the title block. Several boundaries together stay "Combined".
+- On open, the stored sheet title, contents line and rail label for such a sheet are brought up to the boundary's name too, but only when the stored name is the level's own generated one. A name that was typed over is left alone.
+- Test: `tests/report-title-follows-boundary-name.mjs`.
+
+---
+
+## The cover's survey date follows Floor Survey (FIXED Tim, Dec 2, 2026)
+
+Calvert cover: "Survey Date:" was blank although Floor Survey had 11/21/2026. The cover captured the date once, when the report was assembled, and never read it again; the figure sheets read it live, so they showed it and the cover did not.
+
+- On every open the cover takes the date from the Customer File's Floor Survey, the same way name, email, phone and address already come from Customer Information.
+- A date the investigator typed over on the cover is left alone. It is refreshed only while the cover still holds the date it was seeded with.
+- Test: `tests/report-cover-live-survey-date.mjs`.
+
+---
+
+## Report Builder: zoomed in, you move around the canvas (DECIDED Tim, Dec 2, 2026)
+
+Tim: "How do you know you're moving it to the right location if you can't see the whole thing? As soon as it's zoomed, you're just moving around the canvas." Zoomed in, a click-and-hold on the live Floor Survey drawing moved the plan inside its frame, so a second person trying to look around the sheet kept moving the topo.
+
+- At **Fit** nothing changes: dragging the drawing moves the plan, and the wheel zooms it.
+- **Zoomed past Fit:** dragging the drawing scrolls the sheet, the wheel scrolls it, and neither reaches the plan. The cursor is a hand. Pinch (ctrl + wheel) is left to the browser. Boxes on the sheet (legend, readings pill, aerial, text) keep their own drags.
+- No button and no mode. Moving the plan inside its frame is a Fit-size action.
+- Test: `tests/report-zoomed-drag-scrolls-canvas.mjs`.
+
+---
+
+## Floor Survey: contours no longer stair-step at the high and low (FIXED Tim, Dec 2, 2026)
+
+Goebbel's Picture Locations sheet showed a blocky stair-step contour under the top wall. Nothing was wrong in the survey. The topo surface was flattened to exactly the highest and lowest readings; where the interpolation overshoots (near an edge, away from the readings) hundreds of cells held exactly the top value, and the contour at that level — a level whenever readings are in tenths — snapped to the centres of those flat cells. On that job 2,094 cells sat at exactly the high.
+
+- The surface now keeps a margin beyond the measured range before it is bounded, so the line at the highest and lowest level crosses between cells like every other. Contour levels are still limited to the measured range, so no line, colour or legend value goes outside it.
+- Only contours near an overshoot change; the rest of a drawing is unchanged. A named capture-app change under the Oct 4 rule.
+
+---
+
+## Report Builder: the Point label seat belongs to the slide (FIXED Tim, Dec 2, 2026)
+
+The seat buttons (Left / Right, Top / Middle / Bottom, Center, Label gap) did nothing in the report rail. The seat was applied by writing a label position onto every reading, and the report's drawing is built to discard changes to readings — so the slide never moved. Worse, the same click was also saved straight onto the survey's readings in Floor Survey. Tim: "Report Builder only needs to worry about Report Builder. I do not need it written back to Floor Survey."
+
+- In Report Builder the seat and gap are saved in the slide's own settings (`labelSeat`, `labelGapSteps`) and applied when the slide is drawn — in the editor, Presentation and the PDF. Nothing is written to the survey.
+- A seat on a slide parks every label on that slide over whatever was nudged by hand in the field. A slide with no seat keeps the field's positions.
+- The Floor Survey screen is unchanged: the seat still writes to the readings there.
+- A report slide on which a seat button was pressed before this change may have changed Floor Survey's label positions for that level without showing it.
+- Test: `tests/report-label-seat.mjs`.
+
+---
+
+## Customer Files rows show the floor survey date, and nothing else (DECIDED Tim, Dec 2, 2026)
+
+Tim: "Sean Calvert says today's date and time. That is not when I did the floor level survey. That might be the last time that I adjusted it... I want the date on this screen to be when I did the floor survey. No other date."
+
+- The date on a Customer Files row is the Floor Survey's survey date, as a plain date ("Nov 21, 2026"). It is not when the file was last saved, and carries no time.
+- A job with no survey date shows no date.
+- The list is still ordered by last change, which is a different thing from the date shown. The Customer File home card still says "Updated" with its own time; this decision is about the list.
+- Test: `tests/customer-files-row-survey-date.mjs`.
+
+---
+
+## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
+
+Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.
+
+- **Report Builder → Share files.** The dialog takes the report PDF (made with Print / PDF and chosen here; the browser's print dialog does not hand the file back), a **zip of the photographs that are in the report** (built from the stored originals, numbered Photo-01, Photo-02, ...), and any **other files** added by hand (a floor plan, a drawing, a DWG). Create link, then Copy link / Copy message ("Your report is ready. Download it here: ... The link works until ..."), and Remove now.
+- **The client's page** is plain and branded (Sandia Geo logo, the job, "Available until ..."), with a Download button for each file. No script, no sign-in.
+- **14 days.** Then the link says it has expired and the files are deleted: when anyone asks for an expired link, and whenever a new drop is made (a few at a time). No scheduled task. "Remove now" deletes at once. A drop that was never finished runs out the same way.
+- **Large files.** A file goes up in 8 MiB parts (R2 multipart), each retried, so one bigger than a single request can carry still arrives whole. A failed send takes the half-made drop down.
+- **Drag and drop, and no report needed (added the same day).** The dialog has a "Drop files here, or click to choose" area, and dropping anywhere on the dialog works; a folder (an empty "file") is skipped with a note. It also opens from a **Share files** button on the Customer File page, so any files for a job can be sent without opening a report. A link holds up to 40 files; two files with one name are numbered (notes.txt, notes-2.txt) so neither replaces the other.
+- **The Report PDF has its own drop area (Tim, Nov 14, 2026).** "Drop the report PDF here, or click to choose", one file: a second drop replaces it, a non-PDF is refused with a note, and an × takes it off. A drop on that area becomes the report; a drop on Other files, or elsewhere on the dialog, goes to Other files (a PDF is never guessed to be the report, since a CubiCasa plan is also a PDF).
+- **Floor plans from the Customer File.** A choice with the level count adds one image per level (the plan image already stored in the file, byte for byte), each its own download ("Floor plan — Main Level"). The CubiCasa PDF / DWG versions are not stored in the file, so those are dropped in by hand. From the Customer File the photo choice is the Distress Survey's and starts off; from Report Builder it is the report's and starts on.
+- **Originals are never touched.** A drop holds copies; nothing in it is the only copy of anything. Not built: the photographs as a click-to-enlarge grid (the zip is the delivery), and links inside the PDF.
+- **Where it lives.** Same R2 bucket, same Worker, and the **same public path as the engineer lookbook (`lookbook/<token>/`)**, so the Cloudflare Access bypass that already exists covers it and Access did not change. The link therefore says "lookbook" in it; a `drop/` path would need an Access bypass added. Create, upload, finalize and remove stay Access-gated. A drop is told apart by `manifest.kind === 'drop'`; engineer lookbooks are unchanged.
+- **The drop box is standalone (Nov 14, 2026).** The old lookbook client file (`js/report-lookbook.js`, the part that re-drew the report) is deleted with its test; the ~60 lines the drop box used (finding the report's photographs and loading their originals) now live in `js/drop-box.js`. The Worker still serves the drop box under `lookbook/<token>/` and keeps its lookbook routes; renaming that path to `drop/` was judged not worth it (it would need an Access rule and only changes a word in the link).
+- **Share lookbook is gone from Report Builder (Tim, Nov 14, 2026, after the first real use: "this is just an easy way to get a file and all the pictures to my engineers and customers").** The button and its handler are removed. The lookbook module and Worker routes stay: the drop box reuses the module's photo collection and the lookbook's public path, and an existing lookbook link keeps working until it expires.
+- **First real use worked (Tim, Nov 14, 2026).** The Worker tests use an R2 mock that follows R2's multipart contract; the first real upload on the live bucket went through.
+
+Tests: `tests/drop-box-worker.mjs` (40), `tests/drop-box-ui.mjs` (58, the real buttons and dialog through the real Worker code), `tests/lookbook-worker.mjs` (22) unchanged.
+
+---
+
+## Plan of Repair: text inside shapes, and the Text Box tool places where you click (DECIDED Tim, Nov 17, 2026)
+
+From an audit of Plan of Repair against PowerPoint: a shape could not hold text, and the Text button dropped a box at a fixed spot.
+
+- **A closed shape takes text** (rectangle, rounded rectangle, circle, triangle), as in PowerPoint. Double-click it, or select it and press Enter or F2, or just start typing; right-click → Edit Text also works (it was greyed out for shapes). Esc or clicking away keeps the text. The text is centred in the shape (lower in a triangle), wraps to the shape's width, stays the same size when the shape is resized, turns with it when rotated, and is copied, pasted, undone and saved with it. A shape with no text is unchanged.
+- **Stored as** `label: {text, fontSize, fontFamily, bold, italic, underline, strike, align, color}` on the shape overlay (`por-fabric.js`); the typing happens in a temporary text box over the shape and is not saved as a mark of its own. Default 18 px Calibri, black.
+- **The Text button arms the tool** (it shows as on): click or drag on the sheet and a box appears there, with "Text" selected so the first keystroke replaces it. The tool puts itself down after one box unless Keep tool on is set. A box emptied and clicked away from is removed. (Before, the button dropped a box at a fixed bottom-left spot.)
+- **Next items from the same audit (Nov 17, 2026):** the ribbon's font controls (bold, italic, underline, strike, size, grow/shrink, typeface, alignment, bullets, colour) now work on a *selected shape's* text, and on several shapes at once; the font colour changes the text, not the shape's outline or fill. A shape with no text yet says "Type some text in the shape first". **Ctrl (Cmd) + drag copies** a mark (the copy stays where it was picked up; a Ctrl+click without a drag leaves nothing). **Tab / Shift+Tab** select the next / previous mark, only when the sheet has the keyboard (Tab still walks the ribbon when a ribbon control has focus). **Ctrl+M** adds a slide.
+- **Round A of the remaining audit gaps (Nov 17, 2026):** line spacing (1.0 / 1.15 / 1.5 / 2.0), text highlight colour, numbering, increase / decrease indent, and subscript / superscript now work on text boxes and on text inside shapes, and save with the drawing (`lineHeight`, `highlight`, `script` on the text overlay and on a shape's `label`; sub/superscript applies to the whole text). Undo / Redo moved from the Editing group to the top bar; New / Duplicate / Delete slide moved from under the slide panel into a ribbon Slides group (same ids). The slide right-click menu gains Move up / Move down.
+- **Round B (Nov 17, 2026):** the shape gallery gains eight block shapes — diamond, pentagon, hexagon, star, block arrow, chevron, callout, cross. Each is its own mark kind (a Fabric polygon stretched to the dragged box), takes text, fill, outline, copy/paste and saves/reloads like a rectangle. The View tab is real: Grid, Rulers and Hand moved there from the Editing group (same ids); Home swaps back with the Home tab. File, Draw and Design stay hidden: everything they would hold is already on Home or in the gallery, so a tab of duplicates was not added.
+- **Not done:** sub/superscript, numbering, indent, line spacing, highlight; the old note below about the ribbon controls on a selected shape is superseded by the line above.
+- **Not done:** the ribbon's font controls on a *selected shape* (they work while typing in it, and on text boxes); sub/superscript, numbering, indent, line spacing.
+
+Tests: `tests/por-shape-text.mjs` (23), `tests/por-format-shortcuts.mjs` (20), both with real mouse and keyboard; `tests/plan-of-repair.mjs` (108; two checks updated to place the text box by clicking).
+
+---
+
 ## Closeout
 
 - The final PDF is the durable closeout record.
@@ -652,3 +958,45 @@ device or is look-only from then on.
 ## Process
 
 - Build one vertical slice at a time; the repository has one current milestone.
+
+## A sent contour is redrawn on Save when the readings changed (Nov 17, 2026)
+
+The contour layer is a picture made when Done (or Send) is pressed, so a drain marked, or a reading corrected, afterwards left Distress and the report's Picture Locations sheet showing the old surface -- drain rings in the contour while the Floor Level Survey sheet, which is drawn live, left them out (Tim, same job). Each layer now records a short signature of the readings that shape the surface (`surfaceSig`; drain and watch readings are off the surface so they are not in it). Save compares it and redraws a layer that no longer matches, keeping the same boundary. Save never creates a layer -- Done still decides when a level first gets one -- and a layer saved before this change has no signature, so its first Save redraws it.
+
+## The report's title block names the company whenever one is filled in (Nov 17, 2026)
+
+Tim: the company was filled in and the title block still read "RVT Residence" (the last word of "Javier Arguello, RVT"). The title block now uses the company as written for any file that has one, Business type or not; with no company it is still "<Last> Residence". Only the report's title block changed -- the Cabinet and file names still follow the file's type.
+
+## The aerial view can sit in the title block, above the figure number (Nov 17, 2026)
+
+Tim: put the Google (satellite) view in the title block, right above Figure 1. On a Floor Survey page the aerial's hover buttons now include "Title block"; pressed, the aerial leaves the drawing and sits in the title block above the figure number, and a small x there sends it back onto the drawing. It is the book's one layout setting (`layout.overview.rail`), like where the aerial sits, so every Floor Survey page follows it; the x that removes the aerial from one page still wins on that page. The buttons never print and never show on thumbnails. Only Floor Survey pages carry the aerial.
+
+## Crop and Restore on the report's plan (Nov 17, 2026)
+
+Tim: Floor Survey brings the whole plan in, white margin included, so no data is lost; once it is on the sheet he wants to crop the white away. Right-click the plan: **Crop** and **Restore**, beside Bring to front and Send to back. Crop frames the drawing (the plan image's inked area plus every reading and boundary, with a small margin) by setting the report's one camera, so every Floor Survey slide -- colour, readings only, black and white -- follows it, the way they already share placement. Restore sets the camera back to the whole plan. The plan image, the readings and the frame box are never changed.
+
+## Crop and Restore on Picture/Damage Locations (Nov 23, 2026)
+
+Tim: the same crop on the Picture Locations plan ("I need to be able to crop this picture as well. Very similar to what we did with the floor survey."). Right-click the plan: **Crop** and **Restore**, beside Bring to front and Send to back. Crop frames the plan ink plus the numbered pin marks by setting a camera for that Distress level (`reportBuilder.penLogCameras[canvasId]`); Restore puts the whole plan back. Unlike Floor Survey's one book camera, each Picture Locations level has its own plan, so the camera is per canvas. The plan image, pins, contour layer and the plan/schedule boxes are never rewritten — only the camera. Present and PDF read the same camera.
+
+## Compare two surveys: relative movement with no held point (Nov 20, 2026)
+
+Tim: wants to see what is moving between two floor level surveys of one floor without assuming which points are stable; the surveys he needs it for are PGG jobs, not his own Customer Files. So the first build is a back door that works on surveys Toolbox never held. A "Compare surveys" button on the Cabinet opens a dialog: two files (a PDF page or an image each), a box dragged around each legend with its top and bottom values, an automatic (or two-click) alignment, and the result.
+
+How it reads: the printed reading labels on those PDFs are artwork, not text, so each map is read back from its own colours against its own legend (about one legend band, roughly 0.2 in, is the limit), the later is laid over the earlier, and the difference is taken wherever both have a reading. Nothing is held fixed: the zero is the median change (the crowd of points that agree), so unchanged ground reads neutral and the places that moved read plus or minus in inches, on a diverging scale with a neutral band (default 0.2 in). Optional: raw difference, smoothing, removal of an overall tilt. "Save picture" downloads a PNG. Nothing is written to any Customer File.
+
+Why not the average of absolute pairwise changes: the change between points i and j is d_i - d_j (d = later minus earlier at a point), so the pairwise matrix holds nothing the subtractive does not; its absolute-value summary loses the sign (settlement against heave) and depends on where readings were taken. The signed, median-zeroed form keeps what is useful in it.
+
+Not built yet: comparing two epochs of a Customer File's own readings (point-based, finer than a legend band), the tap-a-point view, and an Add-to-Report path from Diagnostics. The pdf.js library (Apache-2.0) is vendored under js/vendor/pdfjs/ and loaded only when a PDF is opened; it is published but not in the service-worker shell.
+
+## Diagnostics opens on a page of tools (Nov 20, 2026)
+
+Tim: clicking Diagnostics opens tiles, one per technique, the way a Customer File opens tiles, so each tool has its own whole screen instead of competing for space in one workspace. Four tiles: **3D** and **Epoch** are live, **Remove High/Low** and **Tilt & Deflection** are named and marked Coming. 3D is the existing Floor Survey 3D workspace, now at `#/file/:id/diagnostics/3d`; its back button reads "‹ Diagnostics" and returns to the tiles, and the tiles' own back returns to the Customer File. Epoch opens the Compare surveys tool (Nov 20 entry above). Further techniques (section/profile, slope, curvature, perimeter vs interior, criteria check, data coverage, cracks over the topo) are not scheduled; each would be its own tile and its own program.
+
+## The 3D view is a white canvas with a settings list, in the manner of 3DField (Nov 20, 2026)
+
+Tim showed 3DField (a Windows program, no longer sold) as the model: a white canvas and a list of settings pages down the left. The 3D tool in Diagnostics now has that shape. Always on screen: height exaggeration (the Z scale) and Show survey points. Pages: Format (surface, elevation colors, mesh lines, point size), View (Top / Front / Side / Angled, perspective), Lighting (brightness, direction, height), Contours (lines on the surface, interval, value labels, label size), Color scale (show, palette, reverse), Base (slab on or off, thickness, color), Axes (a box with height ticks in inches, and feet along the plan when the plan has a scale), Texture (the floor plan picture draped on the surface, with a strength slider), Map title. Add to Report and Export image carry the title and the chosen colors. The placeholder ribbon groups (View, Imaging, Plots, Epochs) are gone: the other techniques are tiles on the Diagnostics page. Not built from 3DField's list: Slices (cut-through sections), orthographic projection, XY aspect (it follows the plan). Texture is a try, a switch that can be turned off.
+
+## 3D view: Z slider range and touch (Nov 21, 2026)
+
+Tim, on the 3D view: it did not pinch-zoom or pan well, and the height slider was weighted too high -- he works in single digits for Z, and in the hundredths below 1, never in the twenties. The height exaggeration slider now runs 0.1x to 10x on a logarithmic scale (half its travel covers 0.1 to 1, half covers 1 to 10) and is shown to two decimals; its default is about 3x. The camera zooms toward the pointer or fingers, has distance limits, and takes two fingers as pinch plus pan; the page cannot take the pinch for itself. There are on-screen + / - / Fit buttons.

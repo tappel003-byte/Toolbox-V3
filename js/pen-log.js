@@ -80,6 +80,31 @@
     return box;
   }
 
+  /**
+   * Move a box without changing its size. clampBox used to shrink w/h when
+   * x+w crossed the sheet edge, so a body-drag to the right looked like a
+   * resize (Tim, Nov 23, 2026: "moving it right makes it smaller").
+   */
+  function placeBoxOnSheet(raw, fallback) {
+    var fb = fallback || LAYOUT.plan;
+    var src = raw && typeof raw === 'object' ? raw : {};
+    var w = typeof src.w === 'number' && isFinite(src.w) ? src.w : fb.w;
+    var h = typeof src.h === 'number' && isFinite(src.h) ? src.h : fb.h;
+    w = Math.max(1.5, Math.min(SHEET_W, w));
+    h = Math.max(1.5, Math.min(SHEET_H, h));
+    var x = typeof src.x === 'number' && isFinite(src.x) ? src.x : fb.x;
+    var y = typeof src.y === 'number' && isFinite(src.y) ? src.y : fb.y;
+    x = Math.max(0, Math.min(SHEET_W - w, x));
+    y = Math.max(0, Math.min(SHEET_H - h, y));
+    return {
+      x: Math.round(x * 1000) / 1000,
+      y: Math.round(y * 1000) / 1000,
+      w: Math.round(w * 1000) / 1000,
+      h: Math.round(h * 1000) / 1000,
+      z: clampStack(src.z, fb.z),
+    };
+  }
+
   /** One placement for every Picture Locations sheet in the report, the way
    *  the Floor Survey layout is the report's rather than the slide's. */
   function normalizeLayout(raw) {
@@ -105,6 +130,69 @@
   // pins inside the plan object; overflow:visible still lets far offsets
   // sit on the sheet white beyond the box. Not a crop of the source image.
   var PLAN_PIN_PAD = 0.06;
+
+  /**
+   * Camera for the plan box — same idea as Floor Survey (Tim, Nov 17 / Nov 23).
+   * Centre and zoom are against fit (fractions of the plan image), so the
+   * framing holds from the editor to Present and the PDF. One camera per
+   * Distress level/canvas: each level has its own plan.
+   */
+  function normalizeCamera(raw) {
+    var src = raw && typeof raw === 'object' ? raw : {};
+    function num(v, dflt, lo, hi) {
+      var n = typeof v === 'number' && isFinite(v) ? v : dflt;
+      return Math.max(lo, Math.min(hi, n));
+    }
+    return {
+      cx: Math.round(num(src.cx, 0.5, 0, 1) * 10000) / 10000,
+      cy: Math.round(num(src.cy, 0.5, 0, 1) * 10000) / 10000,
+      zoom: Math.round(num(src.zoom, 1, 1, 12) * 1000) / 1000,
+      rel: true,
+    };
+  }
+
+  function isDefaultCamera(raw) {
+    var cam = normalizeCamera(raw);
+    return Math.abs(cam.cx - 0.5) < 1e-4 &&
+      Math.abs(cam.cy - 0.5) < 1e-4 &&
+      Math.abs(cam.zoom - 1) < 1e-4;
+  }
+
+  /**
+   * Place the fitted plan under a camera. zoom 1 + centre 0.5,0.5 is the
+   * ordinary contained fit; Crop raises zoom and recentres on the drawing.
+   */
+  function cameraFrame(frameWidth, frameHeight, imageWidth, imageHeight, camera) {
+    var frameW = Number(frameWidth);
+    var frameH = Number(frameHeight);
+    var imageW = Number(imageWidth);
+    var imageH = Number(imageHeight);
+    var cam = normalizeCamera(camera);
+    if (!(frameW > 0) || !(frameH > 0)) {
+      return { x: 0, y: 0, width: 0, height: 0, scale: 1, camera: cam };
+    }
+    if (!(imageW > 0) || !(imageH > 0)) {
+      return { x: 0, y: 0, width: frameW, height: frameH, scale: 1, camera: cam };
+    }
+    var fit = Math.min(frameW / imageW, frameH / imageH);
+    if (!(fit > 0)) {
+      return { x: 0, y: 0, width: frameW, height: frameH, scale: 1, camera: cam };
+    }
+    var scale = cam.zoom * fit;
+    var width = imageW * scale;
+    var height = imageH * scale;
+    var x = frameW / 2 - cam.cx * imageW * scale;
+    var y = frameH / 2 - cam.cy * imageH * scale;
+    // A stored crop that throws the whole plan off the sheet is not a crop —
+    // fall back to fit so the page never opens on blank paper.
+    var onScreen = x < frameW && y < frameH && x + width > 0 && y + height > 0;
+    if (!onScreen) {
+      var fitRect = containedFrame(frameW, frameH, imageW, imageH);
+      fitRect.camera = normalizeCamera(null);
+      return fitRect;
+    }
+    return { x: x, y: y, width: width, height: height, scale: scale, camera: cam };
+  }
 
   /**
    * Size the plan box to the plan's own proportion inside a max slot.
@@ -261,6 +349,21 @@
   }
 
   /**
+   * Photo / # keep a fixed share; Notes takes the rest and may shrink to
+   * nothing (`minmax(0, …fr)`). Without the zero floor, the grid refused to
+   * go narrower than the longest note line, so corner-drag could not make the
+   * schedule skinnier even when the text was ready to wrap (Tim, Nov 23, 2026).
+   */
+  function applyScheduleColumns(grid, scheduleBox) {
+    if (!grid) return;
+    var width = (scheduleBox && scheduleBox.w) || LAYOUT.schedule.w;
+    var notesWidth = Math.max(1, width - COL_PHOTO - COL_PIN);
+    grid.style.gridTemplateColumns = [COL_PHOTO, COL_PIN, notesWidth].map(function (col) {
+      return 'minmax(0, ' + col + 'fr)';
+    }).join(' ');
+  }
+
+  /**
    * Fit a note field to its own text.
    *
    * The row is as tall as what is written in it, and a textarea will not do
@@ -273,6 +376,20 @@
     if (!note) return;
     note.style.height = 'auto';
     note.style.height = note.scrollHeight + 'px';
+  }
+
+  /**
+   * After the schedule box changes width (live corner-drag), retarget the
+   * column shares and grow each note to its wrapped height so the box can
+   * go skinny without clipping the writing.
+   */
+  function layoutSchedule(scheduleEl, scheduleBox) {
+    if (!scheduleEl) return;
+    var grid = scheduleEl.querySelector
+      ? scheduleEl.querySelector('.rb-penlog__grid')
+      : null;
+    applyScheduleColumns(grid, scheduleBox);
+    autosizeNotes(scheduleEl);
   }
 
   /**
@@ -328,16 +445,22 @@
     var frame = root.querySelector('.rb-penlog__plan');
     var fit = root.querySelector('.rb-penlog__fit');
     if (!frame || !fit) return;
-    var rect = containedFrame(
+    var camera = root._penLogCamera || null;
+    var rect = cameraFrame(
       frame.clientWidth,
       frame.clientHeight,
       frame.getAttribute('data-plan-width'),
-      frame.getAttribute('data-plan-height')
+      frame.getAttribute('data-plan-height'),
+      camera
     );
     fit.style.left = rect.x + 'px';
     fit.style.top = rect.y + 'px';
     fit.style.width = Math.max(0, rect.width) + 'px';
     fit.style.height = Math.max(0, rect.height) + 'px';
+    var zoom = rect.camera ? rect.camera.zoom : 1;
+    frame.setAttribute('data-rb-camera-zoom', String(zoom));
+    if (zoom > 1.001) frame.classList.add('is-cropped');
+    else frame.classList.remove('is-cropped');
     publishPinSize(root, rect);
   }
 
@@ -417,11 +540,7 @@
     // Photo and # keep their width; the notes column takes what is left, so
     // a schedule the investigator has widened gives the room to the writing
     // rather than to the two narrow columns beside it.
-    var width = (scheduleBox && scheduleBox.w) || LAYOUT.schedule.w;
-    var notesWidth = Math.max(1, width - COL_PHOTO - COL_PIN);
-    grid.style.gridTemplateColumns = [COL_PHOTO, COL_PIN, notesWidth].map(function (width) {
-      return width + 'fr';
-    }).join(' ');
+    applyScheduleColumns(grid, scheduleBox);
 
     COLUMNS.forEach(function (label, index) {
       var head = cell('rb-penlog__cell--head' + (index >= 2 ? ' is-left' : ''), '');
@@ -615,6 +734,8 @@
     var frame = document.createElement('div');
     frame.className = 'rb-penlog__plan';
     frame.setAttribute('data-rb-penlog-box', 'plan');
+    // Camera is per level/canvas — Crop/Restore writes it; layoutPlans applies it.
+    root._penLogCamera = normalizeCamera(model.camera);
     place(frame, placement.plan);
     if (planWidth > 0 && planHeight > 0) {
       frame.setAttribute('data-plan-width', String(planWidth));
@@ -795,6 +916,9 @@
     PIN_SCALE_MAX: PIN_SCALE_MAX,
     clampPinScale: clampPinScale,
     containedFrame: containedFrame,
+    cameraFrame: cameraFrame,
+    normalizeCamera: normalizeCamera,
+    isDefaultCamera: isDefaultCamera,
     pinPoint: pinPoint,
     assignPinNumbers: assignPinNumbers,
     photoRange: photoRange,
@@ -805,12 +929,14 @@
     renderPage: renderPage,
     layoutPlans: layoutPlans,
     buildSchedule: buildSchedule,
+    layoutSchedule: layoutSchedule,
     fitCount: fitCount,
     saveNotes: saveNotes,
     normalizeLayout: normalizeLayout,
     defaultLayout: defaultLayout,
     isDefaultLayout: isDefaultLayout,
     tightPlanBox: tightPlanBox,
+    placeBoxOnSheet: placeBoxOnSheet,
     resolveLayout: resolveLayout,
     MIN_STACK: MIN_STACK,
     MAX_STACK: MAX_STACK,

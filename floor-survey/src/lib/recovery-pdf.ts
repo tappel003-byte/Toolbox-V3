@@ -10,7 +10,8 @@ import { readingText } from "@/lib/reading";
  * with the live pan/zoom left untouched.
  */
 import type { Floor, SurveyPoint } from "./types";
-import { zoneOfXY } from "./exclusions";
+import { zoneOfPoint } from "./exclusions";
+import { isOffSurface } from "./special-points";
 import { formatDelta, transitionDelta } from "./transitions";
 import { canvasToPdfBlob } from "./pdf";
 
@@ -45,10 +46,12 @@ export function recoveryReadingLabel(point: SurveyPoint, floor: Floor): string {
   const transition = point.transitionId
     ? floor.transitions?.find((item) => item.id === point.transitionId)
     : undefined;
-  if (transition && !point.isTransitionAnchor) {
-    return `${valueText}${formatDelta(transitionDelta(transition, floor.transitionGroupAverages))}`;
-  }
-  return valueText;
+  const text =
+    transition && !point.isTransitionAnchor
+      ? `${valueText}${formatDelta(transitionDelta(transition, floor.transitionGroupAverages))}`
+      : valueText;
+  // A reading kept off the surface (drain, watch) is written in parentheses (and drawn without a box below).
+  return isOffSurface(point) ? `(${text})` : text;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -107,6 +110,7 @@ function drawLabel(
   fontPx: number,
   imgW: number,
   imgH: number,
+  ghost = false,
 ) {
   ctx.font = `bold ${fontPx}px sans-serif`;
   const padX = fontPx * 0.28;
@@ -119,15 +123,26 @@ function drawLabel(
   if (x < 2) x = 2;
   if (y < 2) y = 2;
   if (y + boxH > imgH - 2) y = Math.max(2, imgH - 2 - boxH);
-  ctx.fillStyle = "#ffffff";
-  roundRect(ctx, x, y, boxW, boxH, Math.max(2, fontPx * 0.18));
-  ctx.fill();
-  ctx.strokeStyle = "#111827";
-  ctx.lineWidth = Math.max(1, fontPx * 0.06);
-  ctx.stroke();
-  ctx.fillStyle = "#111827";
+  // A reading kept off the surface has no box: gray type with a thin white outline.
+  if (!ghost) {
+    roundRect(ctx, x, y, boxW, boxH, Math.max(2, fontPx * 0.18));
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = Math.max(1, fontPx * 0.06);
+    ctx.stroke();
+  }
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
+  if (ghost) {
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.lineWidth = Math.max(2, fontPx * 0.16);
+    ctx.strokeStyle = "rgba(255,255,255,0.95)";
+    ctx.strokeText(text, x + boxW / 2, y + boxH / 2);
+    ctx.restore();
+  }
+  ctx.fillStyle = ghost ? "#374151" : "#111827";
   ctx.fillText(text, x + boxW / 2, y + boxH / 2);
   return { x, y, boxW, boxH };
 }
@@ -197,8 +212,9 @@ export async function renderFloorSurveyRecoveryCanvas(options: {
       fontPx,
       size.planWidth,
       size.planHeight,
+      isOffSurface(point),
     );
-    const zone = zoneOfXY(point.x, point.y, floor.exclusions);
+    const zone = zoneOfPoint(point, floor.exclusions);
     if (zone?.label) {
       ctx.font = `${Math.max(9, fontPx * 0.72)}px sans-serif`;
       ctx.fillStyle = "rgba(75,85,99,0.95)";

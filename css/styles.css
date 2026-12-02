@@ -41,22 +41,24 @@ body {
   min-width: 0;
 }
 
-/* Compact, fixed app bar — chrome stays out of the canvas's way. */
+/* Compact, fixed app bar — chrome stays out of the canvas's way.
+   Top padding is the status-bar safe area; keep env() out of a second
+   conflicting height formula so iOS cannot leave controls under the
+   system status strip. */
 .app-bar {
   flex: 0 0 auto;
   width: 100%;
   min-width: 0;
-  height: var(--app-bar-height);
   display: flex;
   align-items: center;
   justify-content: flex-start;
   gap: 12px;
-  padding: 0 16px;
-  padding-top: env(safe-area-inset-top);
-  height: calc(var(--app-bar-height) + env(safe-area-inset-top));
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  min-height: calc(var(--app-bar-height) + env(safe-area-inset-top, 0px));
+  height: auto;
   background: var(--panel);
   border-bottom: 1px solid var(--line);
-  box-sizing: border-box;
 }
 
 .app-bar__title {
@@ -215,6 +217,10 @@ body {
   font-weight: 600;
   font-size: 15px;
   overflow-wrap: anywhere;
+}
+
+.address-line {
+  display: block;
 }
 
 .cabinet-row__address {
@@ -1167,7 +1173,7 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  z-index: 5;
+  z-index: 20;
   padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 12px;
   display: flex;
   align-items: center;
@@ -1208,6 +1214,23 @@ body {
   font-weight: 700;
   background: #fff;
   color: #111;
+}
+
+#rvDoneBtn {
+  position: absolute;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  left: 16px;
+  z-index: 10;
+  width: auto;
+  min-width: 92px;
+  height: 48px;
+  padding: 0 22px;
+  border-radius: 24px;
+  font-size: 16px;
+  font-weight: 700;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
 }
 
 #rvFdBtn {
@@ -1505,12 +1528,32 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
 }
 
 .app-bar {
-  height: calc(56px + env(safe-area-inset-top));
-  min-height: calc(56px + env(safe-area-inset-top));
-  padding: env(safe-area-inset-top) 18px 0;
-  background: linear-gradient(135deg, #061e31 0%, #0b354b 100%);
+  /* Fully opaque flat navy — no glass, no translucent gradient wash.
+     Content row sits below env(safe-area-inset-top); status-bar meta is
+     opaque `black` so iOS does not frost this strip over the controls.
+     max-width + clip keep this shared chrome from widening the column and
+     inviting an iPhone horizontal scroll that clips File Explorer on the left. */
+  min-height: calc(56px + env(safe-area-inset-top, 0px));
+  height: auto;
+  max-width: 100%;
+  padding: env(safe-area-inset-top, 0px) max(18px, env(safe-area-inset-right, 0px)) 0 max(18px, env(safe-area-inset-left, 0px));
+  background: #061e31;
   border-bottom: 0;
-  box-shadow: 0 2px 12px rgba(4, 22, 37, 0.22);
+  /* No soft shadow — a blurred edge reads as the frosted wash Tim circled. */
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  isolation: isolate;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
+/* Keep the logo + actions in a stable content band under the safe area. */
+.app-bar__title,
+.app-bar__actions {
+  min-height: 56px;
+  display: inline-flex;
+  align-items: center;
 }
 
 .app-bar__title {
@@ -1534,15 +1577,20 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
 .app-bar__refresh,
 .app-bar__explorer,
 .app-bar__sync {
-  color: rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  /* Solid chips — not glass. Translucent white-on-navy read as the frosted
+     wash Tim circled over Explorer / Sync Now / Refresh. */
+  background: #0f4560;
+  border-color: #2a6280;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }
 
 .app-bar__refresh:hover,
 .app-bar__explorer:hover,
 .app-bar__sync:hover {
-  background: rgba(255, 255, 255, 0.17);
+  background: #15506e;
+  border-color: #3a7696;
 }
 
 .btn {
@@ -1832,6 +1880,11 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
   letter-spacing: 0.02em;
 }
 
+/* Visits sits under the Customer Files list — leave air above the heading (CC). */
+.customer-files #cabinet-visits-title {
+  margin-top: 1.35rem;
+}
+
 .customer-files .cabinet-list {
   flex: 0 0 auto;
   width: 100%;
@@ -2001,9 +2054,29 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
 
 .cabinet-index {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  row-gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Name first, like File Explorer's rows. */
+.cabinet-index__owner {
+  color: var(--navy);
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.011em;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+/* Address, date and status under the name. */
+.cabinet-index__sub {
+  display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 0.4rem;
+  column-gap: 0.6rem;
   row-gap: 1px;
   min-width: 0;
   max-width: 100%;
@@ -2011,9 +2084,8 @@ body:not(.floor-survey-open):not(.distress-survey-open) {
 
 .cabinet-index__address {
   color: var(--navy);
-  font-size: 15px;
-  font-weight: 750;
-  letter-spacing: -0.011em;
+  font-size: 14px;
+  font-weight: 600;
   line-height: 1.3;
   overflow-wrap: break-word;
 }
@@ -2076,9 +2148,8 @@ button.local-trash-recovery[hidden] {
 }
 
 @media (max-width: 560px) {
-  /* Address keeps the full card width. Name and date share the next row
-     with Check Out, so the action stays a 44px target without squeezing
-     the address or occupying a row of its own. */
+  /* Name on the first row, address and date under it, and Check Out beside
+     both as a 44px target without squeezing either or taking a row. */
   .cabinet-row-shell--cloud .cabinet-row.cabinet-row--index {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2093,18 +2164,14 @@ button.local-trash-recovery[hidden] {
     display: contents;
   }
 
-  .cabinet-row-shell--cloud .cabinet-row--index .cabinet-index__address {
-    grid-column: 1 / -1;
-  }
-
-  .cabinet-row-shell--cloud .cabinet-row--index .cabinet-index__meta {
+  .cabinet-row-shell--cloud .cabinet-row--index .cabinet-index__owner,
+  .cabinet-row-shell--cloud .cabinet-row--index .cabinet-index__sub {
     grid-column: 1;
-    align-self: center;
   }
 
   .cabinet-row-shell--cloud .cabinet-row--index .cabinet-checkout-btn {
     grid-column: 2;
-    grid-row: 2;
+    grid-row: 1 / span 2;
     justify-self: end;
     align-self: center;
     min-width: 44px;
@@ -2146,6 +2213,41 @@ button.local-trash-recovery[hidden] {
 
 .cabinet-row-shell .cabinet-row__chevron {
   display: none;
+}
+
+/* Working-list Check In lives inside the card like File Cabinet Check Out —
+   not behind •••. Open-file is the main hit target; the action sits beside it.
+   The ••• menu is absolutely placed in the card's right gutter, so the row
+   keeps that gutter: with padding-right 12px the menu landed on top of Check In
+   (Tim, Dec 1, 2026). */
+.cabinet-row-shell .cabinet-row.cabinet-row--with-checkin {
+  padding-right: 62px;
+}
+
+.cabinet-row__open {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.cabinet-row--with-checkin .cabinet-row__actions {
+  margin-right: 0;
+}
+
+.cabinet-row--with-checkin .cabinet-checkin-btn {
+  min-height: 44px;
+  padding: 8px 12px;
 }
 
 .cabinet-row:hover {
@@ -2238,6 +2340,27 @@ button.local-trash-recovery[hidden] {
   margin-top: 3px;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Hit target = text only. Block .address-line children would otherwise
+   stretch this across the whole row and steal taps meant for the file. */
+.cabinet-row__address.is-maps-link,
+.cabinet-index__address.is-maps-link {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  padding: 0;
+  color: #0b4a8f;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.cabinet-row__address.is-maps-link .address-line {
+  width: max-content;
+  max-width: 100%;
 }
 
 .cabinet-row__location {
@@ -2363,6 +2486,57 @@ button.local-trash-recovery[hidden] {
 
 .cabinet-row-menu__action--danger:hover {
   background: #fbeeea;
+}
+
+/* On-this-device ••• panel: Check In + Delete or Explorer note stacked cleanly. */
+.cabinet-row-menu__panel {
+  display: none;
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 3;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(220px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: var(--shadow-md);
+}
+
+.cabinet-row-menu.is-open .cabinet-row-menu__panel {
+  display: flex;
+  flex-direction: column;
+}
+
+.cabinet-row-menu__panel .cabinet-row-menu__action {
+  position: static;
+  top: auto;
+  right: auto;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.cabinet-row-menu__panel .cabinet-row-menu__action:last-child {
+  border-bottom: 0;
+  border-radius: 0;
+}
+
+.cabinet-row-menu__note {
+  margin: 0;
+  padding: 10px 13px 12px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
 }
 
 /* Customer File Trash */
@@ -2997,6 +3171,41 @@ button.cf-home__delete[hidden] {
 .photo-folders__detail {
   font-size: 0.72rem;
   color: var(--ink-soft);
+}
+
+.photo-folders__card--cabinet {
+  border-style: dashed;
+  background: #f7f4ef;
+}
+
+.photo-folders__cabinet-badge {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.photo-folders__tag {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--navy);
+}
+
+.photo-folders__tagged {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.photo-folders__viewer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
 }
 
 .photo-folders__empty {
@@ -3651,11 +3860,17 @@ button.cf-home__delete[hidden] {
 
 @media (max-width: 560px) {
   .app-bar {
-    height: calc(52px + env(safe-area-inset-top));
-    min-height: calc(52px + env(safe-area-inset-top));
-    padding-right: 10px;
-    padding-left: 10px;
+    min-height: calc(52px + env(safe-area-inset-top, 0px));
+    height: auto;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-right: max(10px, env(safe-area-inset-right, 0px));
+    padding-left: max(10px, env(safe-area-inset-left, 0px));
     gap: 8px;
+  }
+
+  .app-bar__title,
+  .app-bar__actions {
+    min-height: 52px;
   }
 
   .app-bar__title {
@@ -3738,7 +3953,7 @@ button.cf-home__delete[hidden] {
 
   .cabinet-hero__actions {
     width: 100%;
-    flex-direction: column-reverse;
+    flex-direction: column;
   }
 
   .cabinet-hero__actions .btn {
@@ -3761,6 +3976,26 @@ button.cf-home__delete[hidden] {
 
   .cabinet-row__meta {
     display: none;
+  }
+
+  /* Phone: Check In wraps under the name so address stays readable — same
+     squeeze rule that keeps File Cabinet cloud rows from crowding. */
+  .cabinet-row.cabinet-row--with-checkin {
+    flex-wrap: wrap;
+  }
+
+  .cabinet-row--with-checkin .cabinet-row__open {
+    flex: 1 1 12rem;
+  }
+
+  .cabinet-row--with-checkin .cabinet-row__actions {
+    width: 100%;
+    margin-top: 2px;
+  }
+
+  .cabinet-row--with-checkin .cabinet-checkin-btn {
+    flex: 1 1 0;
+    width: 100%;
   }
 
   .trash-view {
@@ -3936,7 +4171,19 @@ button.cf-home__delete[hidden] {
   }
 }
 
-/* File Explorer — readable names with raw storage keys on demand. */
+/* File Explorer — readable names with raw storage keys on demand.
+   Keep the column inside the phone viewport: a ~16px horizontal canvas
+   scroll was clipping SEARCH/MARCH headers and Open on the left while the
+   right gutter still looked fine (Tim phone screenshot). */
+.explorer {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
 .explorer-view {
   width: 100%;
   min-width: 0;
@@ -3952,7 +4199,7 @@ button.cf-home__delete[hidden] {
   justify-content: space-between;
   gap: 16px;
   min-width: 0;
-  padding: 0.75rem 1.25rem 0.25rem;
+  padding: 0.75rem max(1.25rem, env(safe-area-inset-right, 0px)) 0.25rem max(1.25rem, env(safe-area-inset-left, 0px));
   box-sizing: border-box;
 }
 
@@ -3977,7 +4224,7 @@ button.cf-home__delete[hidden] {
 }
 
 .explorer-crumb {
-  padding: 0.35rem 1.25rem 0;
+  padding: 0.35rem max(1.25rem, env(safe-area-inset-right, 0px)) 0 max(1.25rem, env(safe-area-inset-left, 0px));
 }
 
 .explorer-head .btn {
@@ -3993,11 +4240,16 @@ button.cf-home__delete[hidden] {
 
 .explorer-search {
   display: block;
-  margin: 0.75rem 1.25rem 0.15rem;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0.75rem max(1.25rem, env(safe-area-inset-right, 0px)) 0.15rem max(1.25rem, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
 }
 
 .explorer-search input {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   box-sizing: border-box;
   padding: 0.7rem 0.85rem;
   border: 1px solid var(--line);
@@ -4013,10 +4265,11 @@ button.cf-home__delete[hidden] {
   display: flex;
   gap: 3px;
   max-width: 16rem;
-  margin: 0.5rem 1.25rem 0;
+  margin: 0.5rem max(1.25rem, env(safe-area-inset-right, 0px)) 0 max(1.25rem, env(safe-area-inset-left, 0px));
   padding: 3px;
   border-radius: 10px;
   background: #e7e3da;
+  box-sizing: border-box;
 }
 
 .explorer-mode__btn {
@@ -4039,7 +4292,10 @@ button.cf-home__delete[hidden] {
 }
 
 .explorer-mapview {
-  padding: 8px 16px 12px;
+  padding: 8px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .explorer-mapyears {
@@ -4087,9 +4343,136 @@ button.cf-home__delete[hidden] {
 }
 
 .explorer-map__tiles,
-.explorer-map__pins {
+.explorer-map__pins,
+.explorer-map__labels {
   position: absolute;
   inset: 0;
+}
+
+.explorer-map__labels {
+  pointer-events: none;
+}
+
+.explorer-map__label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #10202e;
+  font: 700 12px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 2px #fff;
+}
+
+.explorer-map[data-style="satellite"] .explorer-map__label {
+  color: #fff;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 2px #000;
+}
+
+.explorer-map__foundpin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border: 3px solid #ffd23f;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px rgba(8, 32, 54, 0.7), inset 0 0 0 1.5px rgba(8, 32, 54, 0.7);
+  pointer-events: none;
+}
+
+.explorer-map__find {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 64px;
+  max-width: 22rem;
+  z-index: 3;
+}
+
+.explorer-map__findinput {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+  box-shadow: 0 1px 4px rgba(8, 32, 54, 0.2);
+}
+
+.explorer-map__found {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 4px 14px rgba(8, 32, 54, 0.25);
+}
+
+.explorer-map__found button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.explorer-map__found li:first-child button {
+  border-top: 0;
+}
+
+.explorer-map__found-none {
+  padding: 10px 12px;
+  color: var(--ink-soft);
+  font-size: 14px;
+}
+
+.explorer-map__style {
+  position: absolute;
+  left: 10px;
+  bottom: 30px;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(8, 32, 54, 0.2);
+}
+
+.explorer-map__style button {
+  min-height: 38px;
+  padding: 0 14px;
+  border: 0;
+  background: #fff;
+  color: var(--navy);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.explorer-map__style button + button {
+  border-left: 1px solid var(--line);
+}
+
+.explorer-map__style button.is-on {
+  background: var(--navy);
+  color: #fff;
 }
 
 .explorer-map__tile {
@@ -4157,10 +4540,18 @@ button.cf-home__delete[hidden] {
   cursor: default;
 }
 
+@media (pointer: coarse) {
+  .explorer-map__zoom button {
+    width: 46px;
+    height: 46px;
+  }
+}
+
 .explorer-map__credit {
   position: absolute;
   right: 0;
   bottom: 0;
+  max-width: 100%;
   margin: 0;
   padding: 2px 6px;
   border-top-left-radius: 6px;
@@ -4175,9 +4566,9 @@ button.cf-home__delete[hidden] {
 
 .explorer-map__say {
   position: absolute;
-  top: 10px;
+  top: 60px;
   left: 10px;
-  right: 60px;
+  right: 64px;
   margin: 0;
   padding: 8px 10px;
   border-radius: 8px;
@@ -4228,7 +4619,10 @@ button.cf-home__delete[hidden] {
 }
 
 .explorer-list {
-  padding: 8px 16px 12px;
+  padding: 8px max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .explorer-group {
@@ -4486,7 +4880,10 @@ button.cf-home__delete[hidden] {
    heading it came from, so an observation never reads as a conclusion. */
 .explorer-textsearch {
   margin-top: 18px;
-  padding: 0 16px 12px;
+  padding: 0 max(16px, env(safe-area-inset-right, 0px)) 12px max(16px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
 }
 
 
@@ -4806,11 +5203,17 @@ button.cf-home__delete[hidden] {
    --------------------------------------------------------------------------- */
 .explorer-panes {
   display: block;
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 .explorer-main {
+  width: 100%;
+  max-width: 100%;
   min-width: 0;
+  box-sizing: border-box;
 }
 
 /* Below the desktop breakpoint the right column is just the page continuing:
@@ -5300,3 +5703,201 @@ html.tb-refresh-locked .canvas {
   gap: 8px;
   margin-top: 8px;
 }
+
+/* ---- Initial Visit create dialog + Visits list ---- */
+
+.cabinet-visit {
+  min-height: 46px;
+  padding: 11px 16px;
+}
+
+.cabinet-row-shell--visit .cabinet-row__plan-state.is-visit {
+  color: #0b1f33;
+  font-weight: 600;
+}
+
+.cabinet-row__schedule {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 6px 10px;
+  margin-top: 5px;
+  color: #5b6470;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cabinet-row__main > .cabinet-row__schedule {
+  /* Keep schedule under the address on phone and desktop — meta is hidden on phone. */
+  width: 100%;
+}
+
+.cabinet-row__schedule.is-unset {
+  font-weight: 500;
+  font-style: italic;
+  color: #8a8478;
+}
+
+.cabinet-row__when {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.cabinet-row__when-ico {
+  display: inline-flex;
+  color: #7a8694;
+}
+
+.cabinet-row__when--time {
+  color: #0b1f33;
+}
+
+.iv-schedule-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.iv-schedule-fields .iv-field input {
+  min-height: 40px;
+}
+
+.iv-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(11, 31, 51, 0.45);
+}
+
+@media (min-width: 640px) {
+  .iv-dialog {
+    align-items: center;
+  }
+}
+
+.iv-dialog__panel {
+  width: min(420px, 100%);
+  max-height: min(92vh, 720px);
+  overflow: auto;
+  padding: 18px 18px 16px;
+  border-radius: 12px 12px 8px 8px;
+  background: #fffaf0;
+  border: 1px solid #d9d2c2;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.28);
+  display: grid;
+  gap: 10px;
+}
+
+.iv-dialog__title {
+  margin: 0;
+  font-size: 1.25rem;
+  color: #0b1f33;
+}
+
+.iv-dialog__lead {
+  margin: 0;
+  font-size: 13px;
+  color: #5b6470;
+  line-height: 1.4;
+}
+
+.iv-field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #5b6470;
+}
+
+.iv-field input,
+.iv-field textarea {
+  font: inherit;
+  font-weight: 400;
+  color: #0b1f33;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #d9d2c2;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.iv-dialog__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+@media (max-width: 560px) {
+  /* Tim / CC: New (primary) → Initial Visit → Import. DOM order; no reverse. */
+  .customer-files .cabinet-hero__actions {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+  }
+  .customer-files .cabinet-hero__actions .cabinet-new,
+  .customer-files .cabinet-hero__actions .cabinet-visit,
+  .customer-files .cabinet-hero__actions #cabinet-import {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+}
+
+/* Full-tile artwork (Plan of Repair, Nov 12, 2026): the picture is already a rounded tile,
+   so it fills the button instead of sitting at 72% inside a white one. */
+.cf-app-btn__art.cf-app-btn__art--full {
+  background: transparent;
+}
+
+.cf-app-btn__art.cf-app-btn__art--full img {
+  width: 100%;
+  height: 100%;
+  border-radius: 14px;
+}
+
+/* Personal | Business switch on the Customer & property form (Nov 13, 2026). */
+.cf-type-switch {
+  display: inline-flex;
+  margin: 0 0 12px;
+  border: 1px solid var(--line, #c9c2b4);
+  border-radius: 999px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.cf-type-switch__btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  padding: 8px 18px;
+  min-height: 38px;
+  cursor: pointer;
+}
+
+.cf-type-switch__btn.is-active {
+  background: #0b1f33;
+  color: #fff;
+}
+
+.cabinet-row__contact {
+  display: block;
+  font-size: 13px;
+  color: #5b6b78;
+  margin-top: 1px;
+}
+
+/* Diagnostics home tiles (Tim, Nov 20, 2026) */
+.cf-dx-art svg { width: 72%; height: 72%; display: block; }
+.cf-dx-tile.is-soon { opacity: 0.62; cursor: default; }
+.cf-dx-tile.is-soon:hover { transform: none; box-shadow: var(--shadow-sm); border-color: var(--line); }
+.cf-dx-tile.is-soon .cf-app-btn__state { color: #8a6d1d; }

@@ -197,22 +197,46 @@ async function openRowMenuById(id) {
   }, id);
 }
 
+const emptyRow = await page.evaluate(() => {
+  const shell = document.querySelector('.cabinet-row-shell[data-customer-file-id="trash-empty"]');
+  const row = shell && shell.querySelector('.cabinet-row--with-checkin');
+  const checkIn = shell && shell.querySelector('.cabinet-checkin-btn');
+  const menu = shell && shell.querySelector('.cabinet-row-menu');
+  const labels = Array.from(shell ? shell.querySelectorAll('button') : [])
+    .map((node) => (node.textContent || '').trim());
+  const inCard = !!(row && checkIn && row.contains(checkIn));
+  return {
+    hasCheckIn: !!(checkIn && /^\s*Check In\s*$/.test(checkIn.textContent || '')),
+    checkInVisible: !!(checkIn && getComputedStyle(checkIn).display !== 'none'),
+    inCard,
+    hasMenu: !!menu,
+    noSend: !labels.some((label) => /Send/i.test(label)),
+    checkInNotInMenu: !(menu && [...menu.querySelectorAll('button')].some((b) => /^\s*Check In\s*$/.test(b.textContent || ''))),
+  };
+});
+// Check In is on the row itself — same findability pattern as Check Out.
+// Open in TLS / Delete stay behind ••• on the integration branch.
+check(
+  'On this device row has visible Check In; menu keeps TLS/Delete only',
+  emptyRow.hasCheckIn && emptyRow.checkInVisible &&
+  emptyRow.inCard && emptyRow.hasMenu && emptyRow.noSend && emptyRow.checkInNotInMenu,
+  JSON.stringify(emptyRow),
+);
 await openRowMenuById('trash-empty');
 const emptyMenu = await page.evaluate(() => ({
-  danger: document.querySelectorAll('.cabinet-row-menu__danger').length,
-  actions: [...document.querySelectorAll('.cabinet-row-menu.is-open button')].map((node) => node.textContent),
+  actions: [...document.querySelectorAll('.cabinet-row-menu.is-open button')]
+    .map((node) => (node.textContent || '').trim())
+    .filter(Boolean),
 }));
-// Two words, not three. Tim: "it is definite that the only options we need
-// are to check it out and to check it in. Period." Send to File Cabinet was
-// the same action under a second name, and is gone.
 check(
-  'On this device menu has Check In and no Delete chip',
-  emptyMenu.danger === 0 && emptyMenu.actions.includes('Check In') &&
-  !emptyMenu.actions.some((label) => /Delete/i.test(label)) &&
+  'On this device menu has Open in TLS and Delete for empty stub',
+  emptyMenu.actions.includes('Open in TLS') &&
+  emptyMenu.actions.includes('Delete') &&
+  !emptyMenu.actions.includes('Check In') &&
   !emptyMenu.actions.some((label) => /Send/i.test(label)),
   JSON.stringify(emptyMenu),
 );
-await page.screenshot({ path: `${OUT}/customer-file-list-menu-phone.png` });
+await page.screenshot({ path: `${OUT}/customer-file-list-checkin-phone.png` });
 await page.evaluate(() => document.querySelector('.cabinet-row-menu.is-open')?.classList.remove('is-open'));
 
 async function openCustomerFile(id) {

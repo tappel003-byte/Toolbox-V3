@@ -19,6 +19,8 @@
     const ct = String(contentType || '').toLowerCase().split(';')[0].trim();
     if (!ct || ct === 'application/octet-stream') return '';
     if (ct.indexOf('image/') === 0) return 'image';
+    if (ct.indexOf('video/') === 0) return 'video';
+    if (ct.indexOf('audio/') === 0) return 'audio';
     if (ct === 'application/pdf') return 'pdf';
     if (ct === 'application/json' || ct.slice(-5) === '+json' || ct.indexOf('text/') === 0) return 'text';
     return '';
@@ -28,6 +30,8 @@
     const type = String(contentType || '').toLowerCase().split(';')[0].trim();
     if (type === 'application/pdf') return 'PDF';
     if (type.indexOf('image/') === 0) return 'Image';
+    if (type.indexOf('video/') === 0) return 'Video';
+    if (type.indexOf('audio/') === 0) return 'Audio';
     if (type === 'application/json' || type.slice(-5) === '+json') return 'File data';
     if (type.indexOf('text/') === 0) return 'Text';
     return type ? 'File' : '';
@@ -52,6 +56,7 @@
     { id: 'plans', title: 'Plans and canvases' },
     { id: 'distress', title: 'Distress Survey' },
     { id: 'quick-capture', title: 'Quick Capture' },
+    { id: 'job-walk-videos', title: 'Job Walk videos' },
     { id: 'other-photos', title: 'Other photos' },
     { id: 'floor', title: 'Floor Survey' },
     { id: 'diagnostics', title: 'Diagnostics' },
@@ -165,9 +170,26 @@
     return /\.json$/i.test(key.slice(prefix.length));
   }
 
+  /**
+   * Cabinet index and Trash are plumbing, not documents.
+   *
+   * They already sit behind Technical details with the other record files.
+   * What was wrong is treating them as things to Open — they are how the
+   * Cabinet finds a job and how Trash is recorded, not a survey or a report.
+   * Download and the storage key stay; Open does not.
+   */
+  function isCabinetPlumbing(row, id) {
+    const key = String((row && row.key) || '');
+    const prefix = 'cf/' + id + '/';
+    if (key.indexOf(prefix) !== 0) return false;
+    const leaf = key.slice(prefix.length);
+    return leaf === 'index.json' || leaf === 'trash.json';
+  }
+
   function groupIdFor(purpose) {
     if (purpose === 'plan') return 'plans';
-    if (purpose === 'distress-photo') return 'distress';
+    if (purpose === 'distress-photo' || purpose === 'distress-checkpoint') return 'distress';
+    if (purpose === 'job-walk-video' || purpose === 'job-walk-audio') return 'job-walk-videos';
     if (purpose === 'unassigned-photo' || purpose === 'general-photo') return 'other-photos';
     if (purpose === 'floor-pdf' || purpose === 'floor-figure') return 'floor';
     if (purpose === 'diagnostics-figure') return 'diagnostics';
@@ -177,7 +199,7 @@
   }
 
   function purposeRank(purpose) {
-    if (purpose === 'floor-pdf' || purpose === 'distress-photo' || purpose === 'plan' || purpose === 'diagnostics-figure') return 0;
+    if (purpose === 'floor-pdf' || purpose === 'distress-photo' || purpose === 'distress-checkpoint' || purpose === 'plan' || purpose === 'diagnostics-figure') return 0;
     if (purpose === 'floor-figure' || purpose === 'quick-capture' || purpose === 'report-overview') return 1;
     return 2;
   }
@@ -528,6 +550,11 @@
       '</div>',
     );
 
+    // Snap any leftover sideways canvas offset before the list paints. A
+    // stuck scrollLeft clips March/Open on the left while the right gutter
+    // still looks fine on iPhone.
+    if (app.scrollLeft) app.scrollLeft = 0;
+
     const titleEl = app.querySelector('#explorer-title');
     const lead = app.querySelector('#explorer-lead');
     const sub = app.querySelector('#explorer-sub');
@@ -785,10 +812,39 @@
 
     /** The month the tree has open, if any. */
     function inOpenMonth(row) {
+      // Visits live only under the Visits folder — not mixed into job months.
+      if (openMonth === 'visits') return !!(row && row.status === 'visit');
+      if (row && row.status === 'visit') return false;
       if (!openMonth) return true;
       const when = yearMonthOf(row);
       if (openMonth === 'undated') return !when;
       return !!when && when.monthKey === openMonth;
+    }
+
+    function searchFilteredRoot(includeVisits) {
+      const query = searchInput ? String(searchInput.value || '').trim().toLowerCase() : '';
+      let files = rootFiles.slice();
+      if (!includeVisits) {
+        files = files.filter(function (row) {
+          return !(row && row.status === 'visit');
+        });
+      }
+      files.sort(function (a, b) {
+        const nameA = String(a && a.displayName || a && a.propertyAddress || '').toLowerCase();
+        const nameB = String(b && b.displayName || b && b.propertyAddress || '').toLowerCase();
+        if (nameA < nameB) return -1;
+        if (nameA > nameB) return 1;
+        return String(a && a.key || '') < String(b && b.key || '') ? -1 : 1;
+      });
+      if (!query) return files;
+      return files.filter(function (row) {
+        const hay = [
+          row && row.displayName,
+          row && row.propertyAddress,
+          usefulDate(row),
+        ].join('\n').toLowerCase();
+        return hay.indexOf(query) !== -1;
+      });
     }
 
     function filteredRoot() {
@@ -859,7 +915,13 @@
       const years = Object.create(null);
       const order = [];
       const undated = [];
+      const visits = [];
       files.forEach(function (row) {
+        // Initial Visits stay out of the job year tree (Tim, Nov 11, 2026).
+        if (row && row.status === 'visit') {
+          visits.push(row);
+          return;
+        }
         const when = yearMonthOf(row);
         if (!when) { undated.push(row); return; }
         if (!years[when.year]) {
@@ -878,7 +940,11 @@
       order.forEach(function (key) {
         years[key].order.sort(function (a, b) { return a < b ? 1 : -1; });
       });
-      return { years: order.map(function (key) { return years[key]; }), undated: undated };
+      return {
+        years: order.map(function (key) { return years[key]; }),
+        undated: undated,
+        visits: visits,
+      };
     }
 
     /** Which month the list is narrowed to, or '' for everything. */
@@ -902,8 +968,11 @@
       const all = document.createElement('button');
       all.type = 'button';
       all.className = 'explorer-tree__row' + (openMonth ? '' : ' is-on');
+      const jobCount = rootFiles.filter(function (row) {
+        return !(row && row.status === 'visit');
+      }).length;
       all.innerHTML = '<span class="explorer-tree__label">All jobs</span>' +
-        '<span class="explorer-tree__n">' + rootFiles.length + '</span>';
+        '<span class="explorer-tree__n">' + jobCount + '</span>';
       all.addEventListener('click', function () {
         openMonth = '';
         paintTree();
@@ -953,6 +1022,21 @@
           '<span class="explorer-tree__n">' + groups.undated.length + '</span>';
         row.addEventListener('click', function () {
           openMonth = openMonth === 'undated' ? '' : 'undated';
+          paintTree();
+          paintRoot();
+        });
+        treeEl.appendChild(row);
+      }
+
+      if (groups.visits && groups.visits.length) {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.className = 'explorer-tree__row explorer-tree__row--l2' +
+          (openMonth === 'visits' ? ' is-on' : '');
+        row.innerHTML = '<span class="explorer-tree__label">Visits</span>' +
+          '<span class="explorer-tree__n">' + groups.visits.length + '</span>';
+        row.addEventListener('click', function () {
+          openMonth = openMonth === 'visits' ? '' : 'visits';
           paintTree();
           paintRoot();
         });
@@ -1354,8 +1438,11 @@
       }
       // A phone has no tree, so the list carries the years and months
       // itself, newest first -- the same filing the desktop tree shows.
+      // When showing everything, feed the full (search-filtered) set so
+      // Visits can render as its own block; month filters stay visit-free.
       if (!wideEnoughForPanes()) {
-        paintRootByMonth(files);
+        const phoneFiles = openMonth ? files : searchFilteredRoot(true);
+        paintRootByMonth(phoneFiles);
         return;
       }
       files.forEach(function (row) {
@@ -1403,6 +1490,22 @@
         head.appendChild(count);
         listEl.appendChild(head);
         groups.undated.forEach(function (row) {
+          listEl.appendChild(rootRow(row));
+        });
+      }
+      if (groups.visits && groups.visits.length) {
+        const head = document.createElement('h2');
+        head.className = 'explorer-year';
+        const label = document.createElement('span');
+        label.className = 'explorer-year__label';
+        label.textContent = 'Visits';
+        const count = document.createElement('span');
+        count.className = 'explorer-year__n';
+        count.textContent = groups.visits.length === 1 ? '1 visit' : groups.visits.length + ' visits';
+        head.appendChild(label);
+        head.appendChild(count);
+        listEl.appendChild(head);
+        groups.visits.forEach(function (row) {
           listEl.appendChild(rootRow(row));
         });
       }
@@ -2681,14 +2784,18 @@
       const actions = document.createElement('div');
       actions.className = 'explorer-row__actions';
       if (row && !row.missing) {
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.className = 'btn btn--secondary';
-        open.textContent = 'Open';
-        open.addEventListener('click', function () {
-          openObject(id, key, info.label, preview, showNotice);
-        });
-        actions.appendChild(open);
+        // Index and Trash are not documents — no Open. Keys stay under
+        // Technical details; Download still hands over the bytes.
+        if (!isCabinetPlumbing(row, id)) {
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.className = 'btn btn--secondary';
+          open.textContent = 'Open';
+          open.addEventListener('click', function () {
+            openObject(id, key, info.label, preview, showNotice);
+          });
+          actions.appendChild(open);
+        }
         const download = document.createElement('button');
         download.type = 'button';
         download.className = 'btn btn--secondary';
@@ -2752,6 +2859,14 @@
           img.alt = label;
           img.src = previewUrl;
           panel.appendChild(img);
+        } else if (kind === 'video' || kind === 'audio') {
+          previewUrl = URL.createObjectURL(loaded.blob);
+          const media = document.createElement(kind === 'video' ? 'video' : 'audio');
+          media.className = kind === 'video' ? 'explorer-preview__video' : 'explorer-preview__audio';
+          media.controls = true;
+          media.playsInline = true;
+          media.src = previewUrl;
+          panel.appendChild(media);
         } else if (kind === 'pdf') {
           previewUrl = URL.createObjectURL(loaded.blob);
           const frame = document.createElement('iframe');

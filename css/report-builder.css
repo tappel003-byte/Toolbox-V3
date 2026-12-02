@@ -981,9 +981,6 @@ body.report-builder-open .canvas {
   background: transparent;
   cursor: pointer;
 }
-.rb-ws__task-tab + .rb-ws__task-tab {
-  border-left-width: 0;
-}
 .rb-ws__task-tab:hover:not(.is-active) {
   color: #4b5563;
   background: transparent;
@@ -992,8 +989,8 @@ body.report-builder-open .canvas {
   outline: none;
 }
 .rb-ws__task-tab:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: -4px;
+  outline: 2px solid var(--navy, #07283d);
+  outline-offset: -3px;
 }
 .rb-ws__task-tab.is-active {
   z-index: 1;
@@ -1057,7 +1054,7 @@ body.report-builder-open .canvas {
   cursor: pointer;
 }
 .rb-ws__subtab:hover:not(.is-active) {
-  background: #b3cddc;
+  background: #d9e4e9;
 }
 .rb-ws__subtab:focus {
   outline: none;
@@ -2029,6 +2026,12 @@ body.report-builder-open .canvas {
   line-height: 1.5cqh;
 }
 
+/* Drain/Watch explanatory line — quiet, after the readings. */
+.rb-rail__note--special {
+  margin-top: 1.1cqh;
+  max-width: 10.3cqw;
+}
+
 /* The note the investigator writes into the rail. It is a writing field, so
    it shows where it is when the pointer is over it or the caret is in it,
    and it is invisible otherwise -- an empty box ruled on every figure would
@@ -2363,6 +2366,13 @@ body.report-builder-open .canvas {
   box-sizing: border-box;
 }
 
+/* Crop zooms the plan inside the box — clip the white margin the camera
+   framed out. Uncropped plans stay overflow:visible so a pin dragged just
+   off the plan can still sit on the sheet white (the pin-pad rule). */
+.rb-penlog__plan.is-cropped {
+  overflow: hidden;
+}
+
 .rb-penlog__fit {
   position: absolute;
 }
@@ -2675,6 +2685,9 @@ body.report-builder-open .canvas {
      starts from before the first measurement. */
   height: auto;
   min-height: 0;
+  /* Let the Notes column shrink with the schedule box. Default textarea
+     min-content kept the grid as wide as the longest line (Tim, Nov 23). */
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
@@ -2684,6 +2697,9 @@ body.report-builder-open .canvas {
   color: inherit;
   font: inherit;
   line-height: 1.15;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Print / Present: room + note as ordinary flowing text. Absolute room +
@@ -4456,6 +4472,16 @@ body.is-presenting { overflow: hidden; }
   scrollbar-color: rgba(7, 40, 61, 0.45) rgba(8, 32, 54, 0.08);
 }
 
+/* Zoomed: the drawing is part of the canvas you move around. */
+.rb-stage--zoomed .rb-topo-live {
+  cursor: grab;
+}
+
+.rb-stage--zoomed.is-panning,
+.rb-stage--zoomed.is-panning .rb-topo-live {
+  cursor: grabbing;
+}
+
 .rb-stage--zoomed::-webkit-scrollbar {
   width: 12px;
   height: 12px;
@@ -4498,7 +4524,6 @@ body.is-presenting { overflow: hidden; }
 .rb-stage--zoomed .rb-discussion__resize,
 .rb-stage--zoomed [data-rb-disc-move],
 .rb-stage--zoomed [data-rb-disc-resize],
-.rb-stage--zoomed [data-rb-penlog-move],
 .rb-stage--zoomed [data-rb-penlog-resize],
 .rb-stage--zoomed .rb-penlog__resize {
   touch-action: none;
@@ -4517,3 +4542,28 @@ body.is-presenting { overflow: hidden; }
   border-radius: 6px;
   background: #fff;
 }
+
+/* The aerial view in the title block, above the figure number (Tim, Nov 17, 2026). */
+.rb-rail__siteview { position: relative; width: 100%; }
+.rb-rail__siteview-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 17cqh;
+  object-fit: cover;
+  border: 1px solid #c9c2b4;
+}
+.rb-rail__siteview-back {
+  position: absolute; top: 0; right: 0; width: 1.8cqh; height: 1.8cqh; min-width: 14px; min-height: 14px;
+  padding: 0; line-height: 1; border: 0; background: rgba(255, 255, 255, 0.9); color: #333; cursor: pointer;
+}
+.rb-sheet--print .rb-rail__siteview-back, .rb-sheet--thumb .rb-rail__siteview-back { display: none; }
+.rb-floor-overview__rail {
+  position: absolute; left: 4px; bottom: 4px; padding: 2px 6px; font-size: 11px; line-height: 1.3;
+  border: 1px solid #c9c2b4; border-radius: 3px; background: rgba(255, 255, 255, 0.92); color: #222; cursor: pointer;
+}
+.rb-floor-overview__rail { z-index: 7; opacity: 0; transition: opacity 120ms ease; }
+.rb-floor-box--overview:hover .rb-floor-overview__rail,
+.rb-floor-overview__rail:focus-visible { opacity: 1; }
+.rb-sheet--thumb .rb-floor-overview__rail { display: none; }
+@media print { .rb-floor-overview__rail, .rb-rail__siteview-back { display: none; } }

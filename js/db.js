@@ -190,7 +190,10 @@ function planMediaIds(record) {
 }
 
 function collectDistressPhotoId(ids, id) {
-  if (typeof id === 'string' && id.indexOf('ph_') === 0) ids.push(id);
+  if (typeof id !== 'string') return;
+  if (id.indexOf('ph_') === 0 || id.indexOf('vm_') === 0 || id.indexOf('vid_') === 0) {
+    ids.push(id);
+  }
 }
 
 function distressPhotoIds(record) {
@@ -203,6 +206,11 @@ function distressPhotoIds(record) {
   });
   const quick = Array.isArray(distress.quickCapture) ? distress.quickCapture : [];
   quick.forEach((item) => collectDistressPhotoId(ids, item && item.id));
+  const walk = distress.jobWalk && typeof distress.jobWalk === 'object' ? distress.jobWalk : null;
+  const notes = walk && Array.isArray(walk.notes) ? walk.notes : [];
+  notes.forEach((note) => collectDistressPhotoId(ids, note && note.audioId));
+  const videos = walk && Array.isArray(walk.videos) ? walk.videos : [];
+  videos.forEach((clip) => collectDistressPhotoId(ids, clip && clip.id));
   return ids;
 }
 
@@ -232,6 +240,14 @@ function recoveryPdfIds(record) {
     ids.push(id);
   });
   return ids;
+}
+
+function distressCheckpointMediaIds(record) {
+  const distress = record && record.distress ? record.distress : {};
+  const id = distress.fieldCheckpointMediaId;
+  if (typeof id !== 'string' || id.indexOf('dsrec_') !== 0) return [];
+  if (id.indexOf('/') !== -1 || id.indexOf('\\') !== -1 || id.indexOf('..') !== -1) return [];
+  return [id];
 }
 
 function deleteDistressMedia(ids) {
@@ -284,7 +300,10 @@ function removeLocalWorkingCopy(records) {
   const list = (records || []).filter((record) => record && record.id);
   if (!list.length) return Promise.resolve({ deletedCount: 0, mediaDeletedCount: 0 });
   const planIds = Array.from(new Set(
-    list.flatMap(planMediaIds).concat(list.flatMap(recoveryPdfIds)).concat(list.flatMap(diagnosticsFigureIds))
+    list.flatMap(planMediaIds)
+      .concat(list.flatMap(recoveryPdfIds))
+      .concat(list.flatMap(diagnosticsFigureIds))
+      .concat(list.flatMap(distressCheckpointMediaIds))
   ));
   const photoIds = Array.from(new Set(list.flatMap(distressPhotoIds)));
 

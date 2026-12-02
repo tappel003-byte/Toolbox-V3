@@ -3,6 +3,7 @@
 // interpolator input. Readings are still shown on the plan and in Review.
 
 import type { Exclusion, SurveyPoint } from "./types";
+import { SPECIAL_LABELS, specialKindOf, type SpecialKind } from "./special-points";
 
 export function pointInPolygon(
   px: number,
@@ -36,27 +37,41 @@ export function zoneOfXY(
   return null;
 }
 
-/** Map from point id → zone (for points inside any exclusion). */
+/** Stands in for a zone on a reading tagged as off the surface (a drain, a watch reading): no polygon. */
+const SPECIAL_ZONES: Record<SpecialKind, Exclusion> = {
+  drain: { id: "drain", label: SPECIAL_LABELS.drain, polygon: [], createdAt: 0 },
+  watch: { id: "watch", label: SPECIAL_LABELS.watch, polygon: [], createdAt: 0 },
+};
+
+/** Why a reading is kept out of the surface: its tag (drain, watch), or the zone it sits in. */
+export function zoneOfPoint(
+  p: Pick<SurveyPoint, "x" | "y" | "special" | "isDrain">,
+  exclusions: Exclusion[] | undefined,
+): Exclusion | null {
+  const kind = specialKindOf(p);
+  if (kind) return SPECIAL_ZONES[kind];
+  return zoneOfXY(p.x, p.y, exclusions);
+}
+
+/** Map from point id → zone (for points inside any exclusion, or tagged as a drain). */
 export function computeExclusionMap(
   points: SurveyPoint[],
   exclusions: Exclusion[] | undefined,
 ): Map<string, Exclusion> {
   const m = new Map<string, Exclusion>();
-  if (!exclusions?.length) return m;
   for (const p of points) {
-    const z = zoneOfXY(p.x, p.y, exclusions);
+    const z = zoneOfPoint(p, exclusions);
     if (z) m.set(p.id, z);
   }
   return m;
 }
 
-/** Points not inside any exclusion. */
+/** Points not inside any exclusion and not tagged as a drain or watch reading. */
 export function pointsOutsideExclusions(
   points: SurveyPoint[],
   exclusions: Exclusion[] | undefined,
 ): SurveyPoint[] {
-  if (!exclusions?.length) return points;
-  return points.filter((p) => !zoneOfXY(p.x, p.y, exclusions));
+  return points.filter((p) => !zoneOfPoint(p, exclusions));
 }
 
 /** Draw an exclusion polygon as a clean white hole with a visible outline.

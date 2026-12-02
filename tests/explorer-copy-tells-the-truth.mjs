@@ -68,13 +68,13 @@ async function copyFor(scenario) {
     const png = Uint8Array.from(atob(PNG_B64), (c) => c.charCodeAt(0));
 
     const plans = { updatedAt: '2026-09-29T18:00:00.000Z', canvases: [
-      { id: 'cv-main', name: 'Main Level', plan: { id: 'plan-main' } } ] };
+      { id: 'cv-main', name: 'Main Level', plan: { id: 'plan-main', width: 100, height: 80 } } ] };
     const floor = { updatedAt: '2026-09-30T18:30:00.000Z', inspectionDate: '2026-09-30',
       byCanvasId: { 'cv-main': { canvasId: 'cv-main', inspectionDate: '2026-09-30',
         points: [{ id: 'p1', index: 1, x: 10, y: 10, value: 9.0, isBasePoint: true, label: 'BP1' },
                  { id: 'p2', index: 2, x: 60, y: 10, value: 8.4 }] } } };
     const distress = { updatedAt: '2026-10-01T12:00:00.000Z', inspectionDate: '2026-10-01',
-      pins: [{ id: 'pin-1', num: 1, canvasId: 'cv-main', location: 'Hall',
+      pins: [{ id: 'pin-1', num: 1, canvasId: 'cv-main', x: 0.4, y: 0.5, location: 'Hall',
         description: 'Crack', photos: ['ph_one', 'ph_two'] }] };
     const customer = { firstName: 'Dale', lastName: 'Whitford',
       propertyAddress: '9 Juniper Loop', customerUpdatedAt: '2026-10-01T12:00:00.000Z' };
@@ -178,7 +178,7 @@ async function copyFor(scenario) {
 
     const facts = (document.querySelector('#explorer-facts') || {}).innerText || '';
     document.getElementById('explorer-zip').click();
-    await new Promise((r) => setTimeout(r, 2200));
+    await new Promise((r) => setTimeout(r, 4000));
 
     const entry = picked[picked.length - 1];
     const zip = await window.JSZip.loadAsync(new Blob(entry.chunks));
@@ -213,9 +213,12 @@ const notHere = (readme) => readme.split('What is NOT in this folder')[1] || '';
     JSON.stringify(absent.slice(0, 220)));
   check('and it says where the figures did end up, rather than only what is missing',
     /its figures are in Floor Survey\//.test(absent), JSON.stringify(absent.slice(0, 220)));
-  check('the absent Distress PDF is disclosed even though photographs exist',
+  check('the Distress Survey picture lands beside the photographs',
     out.names.some((n) => n.indexOf('Photographs/Distress Survey/') > 0) &&
-    /A PDF of the Distress Survey\. Toolbox does not produce one\./.test(absent),
+    out.names.some((n) => /Distress Survey\/Distress Survey picture — Main Level\.png$/.test(n)),
+    JSON.stringify(out.names.filter((n) => /Distress Survey/.test(n))));
+  check('and the README no longer claims Toolbox produces no Distress visual',
+    !/A PDF of the Distress Survey\. Toolbox does not produce one\./.test(absent),
     JSON.stringify(absent.slice(0, 400)));
   check('the report line names the file this copy actually wrote',
     /The report Toolbox can rebuild is Technical\/Report Builder\.json\./.test(absent) &&

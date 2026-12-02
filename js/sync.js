@@ -105,7 +105,11 @@
   function displayNameFromRecord(record) {
     if (!record) return 'New Customer File';
     const name = [trimStr(record.firstName), trimStr(record.lastName)].filter(Boolean).join(' ');
-    return name || 'New Customer File';
+    const company = trimStr(record.companyName);
+    // A business is titled by its company (Tim, Nov 13, 2026); a company with no
+    // contact name is still a real file.
+    if (record.customerType === 'business' && company) return company;
+    return name || company || 'New Customer File';
   }
 
   function checkoutOwnerMatches(checkout, email, deviceId) {
@@ -489,7 +493,7 @@
   }
 
   function pickCustomerFields(record) {
-    return {
+    const fields = {
       firstName: record.firstName || '',
       lastName: record.lastName || '',
       propertyAddress: record.propertyAddress || '',
@@ -498,6 +502,9 @@
       email: record.email || '',
       notes: record.notes || '',
       companyName: record.companyName || '',
+      contactTitle: record.contactTitle || '',
+      // '' is personal (and what every older file has); only a business says so.
+      customerType: record.customerType === 'business' ? 'business' : '',
       spouseName: record.spouseName || '',
       spouseCellPhone: record.spouseCellPhone || '',
       spouseHomePhone: record.spouseHomePhone || '',
@@ -508,6 +515,10 @@
       propertyAddressLon: record.propertyAddressLon == null ? null : record.propertyAddressLon,
       customerUpdatedAt: record.customerUpdatedAt || record.updatedAt || '',
     };
+    // Initial Visit mark (Tim, Nov 11, 2026). Absent on ordinary Customer Files.
+    if (record && record.status === 'visit') fields.status = 'visit';
+    else fields.status = '';
+    return fields;
   }
 
   function applyCustomerFields(record, customer) {
@@ -518,6 +529,11 @@
         record[key] = customer[key];
       }
     });
+    // Empty string clears a former visit mark after Make Customer File syncs.
+    if (Object.prototype.hasOwnProperty.call(customer, 'status')) {
+      if (customer.status === 'visit') record.status = 'visit';
+      else delete record.status;
+    }
     if (customer.customerUpdatedAt) record.customerUpdatedAt = customer.customerUpdatedAt;
   }
 
@@ -663,6 +679,7 @@
       displayName: displayNameFromRecord(record),
       propertyAddress: trimStr(record.propertyAddress),
     };
+    if (record.status === 'visit') index.status = 'visit';
     const surveyDate = fieldWorkSurveyDate(record);
     if (surveyDate) index.fieldWorkDate = surveyDate;
     // Where the property is, so File Explorer's map can place the job from
@@ -713,20 +730,124 @@
   }
 
   function collectDistressPhotoId(ids, id) {
-    if (typeof id === 'string' && id.indexOf('ph_') === 0) ids.push(id);
+    if (typeof id !== 'string') return;
+    if (id.indexOf('ph_') === 0 || id.indexOf('vm_') === 0 || id.indexOf('vid_') === 0) {
+      ids.push(id);
+    }
   }
 
-  function distressPhotoIds(record) {
-    const distress = record && record.distress ? record.distress : {};
+  function thumbMediaKey(id) {
+    return 'thumb:' + id;
+  }
+
+  /**
+   * Tim Nov 9, 2026: Quick Capture photos + Job Walk videos live in the File
+   * Cabinet, not on Check Out. Pin photos and Job Walk audio still travel.
+   */
+  function quickCaptureMediaIds(recordOrDistress) {
+    const distress = recordOrDistress && recordOrDistress.distress
+      ? recordOrDistress.distress
+      : (recordOrDistress || {});
+    const quick = Array.isArray(distress.quickCapture) ? distress.quickCapture : [];
+    const ids = [];
+    quick.forEach(function (item) { collectDistressPhotoId(ids, item && item.id); });
+    return Array.from(new Set(ids));
+  }
+
+  function jobWalkVideoMediaIds(recordOrDistress) {
+    const distress = recordOrDistress && recordOrDistress.distress
+      ? recordOrDistress.distress
+      : (recordOrDistress || {});
+    const walk = distress.jobWalk && typeof distress.jobWalk === 'object' ? distress.jobWalk : null;
+    const videos = walk && Array.isArray(walk.videos) ? walk.videos : [];
+    const ids = [];
+    videos.forEach(function (clip) { collectDistressPhotoId(ids, clip && clip.id); });
+    return Array.from(new Set(ids));
+  }
+
+  /** Pin photos + Job Walk audio — required on Check Out / Sync pull. */
+  function travelDistressMediaIds(recordOrDistress) {
+    const distress = recordOrDistress && recordOrDistress.distress
+      ? recordOrDistress.distress
+      : (recordOrDistress || {});
     const pins = Array.isArray(distress.pins) ? distress.pins : [];
     const ids = [];
     pins.forEach(function (pin) {
       const photos = pin && Array.isArray(pin.photos) ? pin.photos : [];
       photos.forEach(function (id) { collectDistressPhotoId(ids, id); });
     });
-    const quick = Array.isArray(distress.quickCapture) ? distress.quickCapture : [];
-    quick.forEach(function (item) { collectDistressPhotoId(ids, item && item.id); });
+    const walk = distress.jobWalk && typeof distress.jobWalk === 'object' ? distress.jobWalk : null;
+    const notes = walk && Array.isArray(walk.notes) ? walk.notes : [];
+    notes.forEach(function (note) { collectDistressPhotoId(ids, note && note.audioId); });
     return Array.from(new Set(ids));
+  }
+
+  /**
+  /**
+   * All distress-store media ids (legacy name). Prefer travel / quick / video
+   * helpers for sync direction.
+   */
+  function distressPhotoIds(record) {
+    return Array.from(new Set(
+      travelDistressMediaIds(record)
+        .concat(quickCaptureMediaIds(record))
+        .concat(jobWalkVideoMediaIds(record))
+    ));
+  }
+
+  /** Push from capturing device: travel + Quick Capture. Videos upload only on button. */
+  function distressMediaIdsForPush(record) {
+    return Array.from(new Set(
+      travelDistressMediaIds(record)
+        .concat(quickCaptureMediaIds(record))
+        .concat(distressCheckpointMediaIds(record))
+    ));
+  }
+
+  /** Pull / Check Out required bytes: travel + field checkpoint. */
+  function distressMediaIdsForPull(payloadOrRecord) {
+    return Array.from(new Set(
+      travelDistressMediaIds(payloadOrRecord)
+        .concat(distressCheckpointMediaIds(payloadOrRecord))
+    ));
+  }
+
+  /**
+   * Distress deliberate-Save field checkpoint media (ToolboxDB, not photo IDB).
+   * Prefix matches Floor's fsrec_ pattern: sync collectors + permanent-delete
+   * tombstones recognise it; capture never reads it as the working survey.
+   */
+  function isDistressCheckpointMediaId(id) {
+    if (window.ToolboxDistressCheckpoint &&
+        typeof window.ToolboxDistressCheckpoint.isCheckpointMediaId === 'function') {
+      return window.ToolboxDistressCheckpoint.isCheckpointMediaId(id);
+    }
+    return typeof id === 'string' &&
+      id.indexOf('dsrec_') === 0 &&
+      id.indexOf('/') === -1 &&
+      id.indexOf('\\') === -1 &&
+      id.indexOf('..') === -1;
+  }
+
+  function distressCheckpointMediaIds(source) {
+    const distress = source && source.distress && typeof source.distress === 'object'
+      ? source.distress
+      : (source && typeof source === 'object' ? source : null);
+    const id = distress && distress.fieldCheckpointMediaId;
+    return isDistressCheckpointMediaId(id) ? [id] : [];
+  }
+
+  function distressMediaIds(record) {
+    return Array.from(new Set(
+      distressPhotoIds(record).concat(distressCheckpointMediaIds(record))
+    ));
+  }
+
+  /** Photo bytes live in Distress IDB; checkpoint JSON lives in Toolbox media. */
+  function mediaKindForId(mediaId, componentName) {
+    if (isDistressCheckpointMediaId(mediaId)) return 'plan';
+    if (componentName === 'distress') return 'distress';
+    return 'plan';
   }
 
   function diagnosticsFigureMediaIds(source) {
@@ -784,12 +905,42 @@
     return Array.from(new Set(ids));
   }
 
+  function isRepairMediaId(id) {
+    return typeof id === 'string' &&
+      (id.indexOf('porimp_') === 0 || id.indexOf('porimg_') === 0);
+  }
+
+  function collectRepairOverlayMedia(overlays, ids) {
+    (overlays || []).forEach(function (ov) {
+      if (!ov) return;
+      if (ov.kind === 'image' && isRepairMediaId(ov.mediaId)) ids.push(ov.mediaId);
+      if (ov.kind === 'group' && Array.isArray(ov.members)) {
+        collectRepairOverlayMedia(ov.members, ids);
+      }
+    });
+  }
+
+  function repairMediaIds(record) {
+    const doc = record && record.planOfRepair;
+    const pages = doc && Array.isArray(doc.pages) ? doc.pages : [];
+    const ids = [];
+    pages.forEach(function (page) {
+      const bg = page && page.background;
+      if (bg && bg.kind === 'import' && isRepairMediaId(bg.mediaId)) {
+        ids.push(bg.mediaId);
+      }
+      collectRepairOverlayMedia(page && page.overlays, ids);
+    });
+    return Array.from(new Set(ids));
+  }
+
   function mediaIdsForComponent(record, name) {
     if (name === 'plans') return planMediaIds(record);
-    if (name === 'distress') return distressPhotoIds(record);
+    if (name === 'distress') return distressMediaIdsForPush(record);
     if (name === 'diagnostics') return diagnosticsFigureMediaIds(record);
     if (name === 'floor') return recoveryPdfIdsFromFloor(record && record.floorSurvey);
     if (name === 'report') return reportMediaIds(record);
+    if (name === 'repair') return repairMediaIds(record);
     return [];
   }
 
@@ -878,6 +1029,7 @@
     if (trimStr(fields.propertyAddress) || trimStr(fields.mailingAddress)) return false;
     if (trimStr(fields.cellPhone) || trimStr(fields.homePhone) || trimStr(fields.email)) return false;
     if (trimStr(fields.notes) || trimStr(fields.companyName) || trimStr(fields.spouseName)) return false;
+    if (trimStr(fields.contactTitle)) return false;
     if (trimStr(fields.spouseCellPhone) || trimStr(fields.spouseHomePhone) || trimStr(fields.spouseEmail)) return false;
     if (fields.mailingSameAsProperty) return false;
     if (fields.propertyAddressLat != null || fields.propertyAddressLon != null) return false;
@@ -905,6 +1057,8 @@
     if (Array.isArray(distress.drawings) && distress.drawings.length) return false;
     if (Array.isArray(distress.quickCapture) && distress.quickCapture.length) return false;
     if (distress.photoSources && typeof distress.photoSources === 'object' && Object.keys(distress.photoSources).length) return false;
+    // A field checkpoint is recovery material worth keeping — not an empty shell.
+    if (isDistressCheckpointMediaId(distress.fieldCheckpointMediaId)) return false;
     // Numbering advanced with no pins/drawings is unusual — do not classify as shell.
     if (typeof distress.startNum === 'number' && distress.startNum !== 1) return false;
     if (typeof distress.nextNum === 'number' && distress.nextNum !== 1) return false;
@@ -982,21 +1136,25 @@
       return ids;
     }
     if (name === 'distress') {
-      const pins = Array.isArray(payload.pins) ? payload.pins : [];
-      const ids = [];
-      pins.forEach(function (pin) {
-        const photos = pin && Array.isArray(pin.photos) ? pin.photos : [];
-        photos.forEach(function (id) {
-          if (typeof id === 'string' && id.indexOf('ph_') === 0) ids.push(id);
-        });
-      });
-      const quick = Array.isArray(payload.quickCapture) ? payload.quickCapture : [];
-      quick.forEach(function (item) { collectDistressPhotoId(ids, item && item.id); });
-      return Array.from(new Set(ids));
+      // Check Out / Sync pull: travel media + field checkpoint.
+      // Quick Capture and videos stay in the Cabinet (Tim, Nov 9, 2026).
+      return distressMediaIdsForPull(payload);
     }
     if (name === 'diagnostics') return diagnosticsFigureMediaIds(payload);
     if (name === 'floor') return recoveryPdfIdsFromFloor(payload);
     if (name === 'report') return reportMediaIds(payload);
+    if (name === 'repair') {
+      const pages = Array.isArray(payload.pages) ? payload.pages : [];
+      const ids = [];
+      pages.forEach(function (page) {
+        const bg = page && page.background;
+        if (bg && bg.kind === 'import' && isRepairMediaId(bg.mediaId)) {
+          ids.push(bg.mediaId);
+        }
+        collectRepairOverlayMedia(page && page.overlays, ids);
+      });
+      return Array.from(new Set(ids));
+    }
     return [];
   }
 
@@ -1066,8 +1224,9 @@
 
   async function getDistressPhoto(id) {
     const db = await openDistressPhotosDb();
+    let value;
     try {
-      return await new Promise(function (resolve, reject) {
+      value = await new Promise(function (resolve, reject) {
         const tx = db.transaction('photos', 'readonly');
         const req = tx.objectStore('photos').get(id);
         req.onsuccess = function () { resolve(req.result || null); };
@@ -1076,6 +1235,26 @@
     } finally {
       db.close();
     }
+    // Job Walk videos stay as Blobs (Tim Nov 9, 2026) — do not inflate to data URLs.
+    if (value && typeof value !== 'string' && typeof Blob === 'function' && value instanceof Blob) {
+      if (typeof id === 'string' && id.indexOf('vid_') === 0) return value;
+      // Early TLS Job Walk builds stored photo/audio Blobs. Convert once so Sync
+      // and viewers that require data URLs keep working for those devices.
+      try {
+        let dataUrl = null;
+        if (typeof FileReader === 'function') {
+          dataUrl = await blobToDataUrl(value);
+        } else if (typeof value.arrayBuffer === 'function') {
+          const buf = await value.arrayBuffer();
+          dataUrl = bytesToDataUrl(new Uint8Array(buf), value.type || 'application/octet-stream');
+        }
+        if (typeof dataUrl === 'string' && dataUrl.indexOf('data:') === 0) {
+          await putDistressPhoto(id, dataUrl);
+          return dataUrl;
+        }
+      } catch (_) { /* leave the Blob; ensureRemoteMedia will still refuse it */ }
+    }
+    return value;
   }
 
   async function putDistressPhoto(id, value) {
@@ -1192,7 +1371,7 @@
         headers: headers,
         credentials: 'include',
         redirect: 'manual',
-      }));
+      }), opts.timeoutMs);
     };
 
     let response;
@@ -1457,13 +1636,15 @@
           throw new SyncError('incomplete', 'Required plan media missing after Check Out.');
         }
       }
-      const photoIds = distressPhotoIds(saved);
+      const photoIds = distressMediaIdsForPull(saved);
       for (let i = 0; i < photoIds.length; i++) {
         const media = await getLocalMedia(photoIds[i], 'distress');
         if (media == null || media === '') {
           throw new SyncError('incomplete', 'Required Distress media missing after Check Out.');
         }
       }
+      // Quick Capture: thumbnails only — full bytes stay in the Cabinet.
+      await materializeQuickCaptureThumbs(saved);
       saved = await ensureCheckedOutFromCabinetMarker(saved);
       return {
         ok: true,
@@ -1581,8 +1762,23 @@
     }
     await verifyMediaPresent(planMediaIds(record), 'Checking plans',
       'Cabinet verification failed: plan media missing remotely.');
-    await verifyMediaPresent(distressPhotoIds(record), 'Checking Distress photographs',
+    // Travel media + Quick Capture that this device still holds must be in the
+    // Cabinet. Videos are verified only when already marked uploaded.
+    await verifyMediaPresent(travelDistressMediaIds(record), 'Checking Distress photographs',
       'Cabinet verification failed: Distress media missing remotely.');
+    await verifyMediaPresent(quickCaptureMediaIds(record), 'Checking Quick Capture photographs',
+      'Cabinet verification failed: Quick Capture media missing remotely.');
+    const uploadedVideos = (function () {
+      const walk = record.distress && record.distress.jobWalk;
+      const videos = walk && Array.isArray(walk.videos) ? walk.videos : [];
+      return videos.filter(function (clip) {
+        return clip && clip.id && clip.cabinetUploadedAt;
+      }).map(function (clip) { return clip.id; });
+    })();
+    await verifyMediaPresent(uploadedVideos, 'Checking Job Walk videos',
+      'Cabinet verification failed: uploaded Job Walk video missing remotely.');
+    await verifyMediaPresent(distressCheckpointMediaIds(record), 'Checking Distress field checkpoint',
+      'Cabinet verification failed: Distress field checkpoint missing remotely.');
     await verifyMediaPresent(recoveryPdfIdsFromFloor(record.floorSurvey),
       'Checking Floor Survey recovery',
       'Cabinet verification failed: Floor Survey recovery PDF missing remotely.');
@@ -1643,11 +1839,39 @@
    * Nothing is released and nothing is removed from this device until the
    * Cabinet copy has been verified complete.
    */
+  /**
+   * Job Walk videos this device holds that the Cabinet does not have. Videos
+   * upload only on the Job Walk button (Tim, Nov 9, 2026), and Check In clears
+   * this device's copy afterwards -- so a video never uploaded would be deleted
+   * with nothing anywhere to bring it back.
+   */
+  async function jobWalkVideosOnlyOnThisDevice(record) {
+    const walk = record && record.distress && record.distress.jobWalk;
+    const videos = walk && Array.isArray(walk.videos) ? walk.videos : [];
+    const stranded = [];
+    for (let i = 0; i < videos.length; i++) {
+      const clip = videos[i];
+      if (!clip || typeof clip.id !== 'string' || clip.cabinetUploadedAt) continue;
+      const local = await getLocalMedia(clip.id, 'distress');
+      if (local != null && local !== '') stranded.push(clip.id);
+    }
+    return stranded;
+  }
+
   async function checkInCustomerFile(id) {
     if (!id) throw new SyncError('sync', 'Customer File id required.');
     const record = await window.ToolboxDB.getCustomerFile(id);
     if (!record || record.deletedAt) {
       throw new SyncError('sync', 'Customer File is not available on this device.');
+    }
+    const strandedVideos = await jobWalkVideosOnlyOnThisDevice(record);
+    if (strandedVideos.length) {
+      throw new SyncError('incomplete',
+        (strandedVideos.length === 1
+          ? '1 Job Walk video has'
+          : strandedVideos.length + ' Job Walk videos have') +
+        ' not been uploaded to the File Cabinet, and Check In removes this device\'s copy. ' +
+        'Upload the video in Job Walk, then Check In again. Nothing on this device has been changed.');
     }
     if (record.cabinetTrashRequestedAt) {
       throw new SyncError('sync', 'This Customer File is waiting to move to File Cabinet Trash.');
@@ -1775,6 +1999,9 @@
         presence: presence,
         availability: availability,
         local: !!local,
+        status: (local && local.status === 'visit')
+          ? 'visit'
+          : (index.status === 'visit' ? 'visit' : ''),
       };
       CABINET_SEARCH_FIELDS.forEach(function (key) {
         const fromIndex = trimStr(index[key]);
@@ -1847,7 +2074,20 @@
     }
   }
 
-  async function putRemoteMedia(mediaId, dataUrl) {
+  async function putRemoteMedia(mediaId, value) {
+    // Prefer streaming a Blob (Job Walk video) over a data URL.
+    if (typeof Blob === 'function' && value instanceof Blob) {
+      await apiFetch('/media/' + encodeURIComponent(mediaId), {
+        method: 'PUT',
+        headers: {
+          'content-type': value.type || 'application/octet-stream',
+          'x-toolbox-encoding': 'raw',
+        },
+        body: value,
+      });
+      return;
+    }
+    const dataUrl = value;
     const head = typeof dataUrl === 'string'
       ? /^data:([^;,]+)?(;base64)?,/.exec(dataUrl) : null;
     const blob = head ? await dataUrlToBlob(dataUrl) : null;
@@ -1913,11 +2153,179 @@
     if (local == null) {
       throw new SyncError('sync', 'Missing local media required for sync: ' + mediaId);
     }
+    if (typeof Blob === 'function' && local instanceof Blob) {
+      await putRemoteMedia(mediaId, local);
+      return;
+    }
     const asDataUrl = typeof local === 'string' ? local : null;
     if (!asDataUrl) {
       throw new SyncError('sync', 'Media is not in a transferable form: ' + mediaId);
     }
     await putRemoteMedia(mediaId, asDataUrl);
+  }
+
+  async function getRemoteMediaBlob(mediaId) {
+    const response = await apiFetch('/media/' + encodeURIComponent(mediaId));
+    const contentType = response.headers.get('content-type') || 'application/octet-stream';
+    const blob = await response.blob();
+    return blob.type ? blob : new Blob([blob], { type: contentType });
+  }
+
+  /**
+   * Store a few-KB JPEG (or original fallback) per Quick Capture so Check Out
+   * lists browse offline without full photo bytes.
+   */
+  /**
+   * Shrink a full/original image to a few-KB JPEG when the Worker has no
+   * Images binding (x-toolbox-thumb: original) or returns a large body.
+   */
+  function shrinkImageBlobToThumb(blob, edge) {
+    edge = edge || 320;
+    if (!blob || typeof createImageBitmap !== 'function') {
+      return blobToDataUrl(blob);
+    }
+    return createImageBitmap(blob).then(function (bitmap) {
+      try {
+        const w = bitmap.width || edge;
+        const h = bitmap.height || edge;
+        const scale = Math.min(1, edge / Math.max(w, h));
+        const tw = Math.max(1, Math.round(w * scale));
+        const th = Math.max(1, Math.round(h * scale));
+        if (typeof document === 'undefined' || typeof document.createElement !== 'function') {
+          if (typeof bitmap.close === 'function') bitmap.close();
+          return blobToDataUrl(blob);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = tw;
+        canvas.height = th;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          if (typeof bitmap.close === 'function') bitmap.close();
+          return blobToDataUrl(blob);
+        }
+        ctx.drawImage(bitmap, 0, 0, tw, th);
+        if (typeof bitmap.close === 'function') bitmap.close();
+        return canvas.toDataURL('image/jpeg', 0.72);
+      } catch (_) {
+        if (bitmap && typeof bitmap.close === 'function') bitmap.close();
+        return blobToDataUrl(blob);
+      }
+    }).catch(function () {
+      return blobToDataUrl(blob);
+    });
+  }
+
+  async function storeQuickCaptureThumbnail(mediaId) {
+    if (!mediaId) return false;
+    try {
+      const response = await exploreFetchThumb(mediaId, 320);
+      if (!response || !response.ok) return false;
+      const blob = await response.blob();
+      if (!blob || !blob.size) return false;
+      const thumbKind = (response.headers && response.headers.get('x-toolbox-thumb')) || '';
+      // When Images is absent the Worker returns the original — shrink here.
+      const dataUrl = (thumbKind === 'original' || blob.size > 80 * 1024)
+        ? await shrinkImageBlobToThumb(blob, 320)
+        : await blobToDataUrl(blob);
+      if (typeof dataUrl !== 'string' || dataUrl.indexOf('data:') !== 0) return false;
+      await putDistressPhoto(thumbMediaKey(mediaId), dataUrl);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function materializeQuickCaptureThumbs(record) {
+    const ids = quickCaptureMediaIds(record);
+    const missing = [];
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i];
+      const full = await getLocalMedia(id, 'distress');
+      if (full != null && full !== '') continue;
+      const ok = await storeQuickCaptureThumbnail(id);
+      if (!ok) missing.push(id);
+    }
+    return missing;
+  }
+
+  /** Upload Job Walk videos that are still only on this device. */
+  async function uploadJobWalkVideos(customerFileId) {
+    const record = await window.ToolboxDB.getCustomerFile(customerFileId);
+    if (!record) throw new SyncError('sync', 'Customer File missing.');
+    const walk = record.distress && record.distress.jobWalk;
+    const videos = walk && Array.isArray(walk.videos) ? walk.videos : [];
+    let uploaded = 0;
+    let waiting = 0;
+    for (let i = 0; i < videos.length; i++) {
+      const clip = videos[i];
+      if (!clip || typeof clip.id !== 'string') continue;
+      if (clip.cabinetUploadedAt) continue;
+      waiting += 1;
+      const local = await getLocalMedia(clip.id, 'distress');
+      if (local == null) {
+        throw new SyncError('sync', 'Video bytes missing locally: ' + clip.id);
+      }
+      await ensureRemoteMedia(clip.id, 'distress');
+      clip.cabinetUploadedAt = new Date().toISOString();
+      uploaded += 1;
+    }
+    if (uploaded) {
+      const now = new Date().toISOString();
+      if (record.distress) record.distress.updatedAt = now;
+      if (walk) walk.updatedAt = now;
+      record.updatedAt = now;
+      await window.ToolboxDB.saveCustomerFile(record);
+      // Push the stamped distress so Cabinet / Explorer see cabinetUploadedAt.
+      try {
+        const remote = await getRemoteIndex(record.id);
+        await syncOneRecord(record, remote, {});
+      } catch (err) {
+        noteLocalSave(record.id);
+        throw err;
+      }
+    }
+    return { uploaded: uploaded, remaining: Math.max(0, waiting - uploaded), record: record };
+  }
+
+  /** Download full-size tagged Quick Capture photos into the local store. */
+  async function downloadTaggedQuickCapture(customerFileId) {
+    const record = await window.ToolboxDB.getCustomerFile(customerFileId);
+    if (!record) throw new SyncError('sync', 'Customer File missing.');
+    const quick = record.distress && Array.isArray(record.distress.quickCapture)
+      ? record.distress.quickCapture
+      : [];
+    const tagged = quick.filter(function (item) {
+      return item && item.id && (item.tagged === true || item.reportTag === true);
+    });
+    let downloaded = 0;
+    for (let i = 0; i < tagged.length; i++) {
+      const id = tagged[i].id;
+      const local = await getLocalMedia(id, 'distress');
+      if (typeof local === 'string' && local.indexOf('data:image/') === 0) {
+        tagged[i].localFull = true;
+        continue;
+      }
+      const dataUrl = await getRemoteMediaDataUrl(id);
+      await putLocalMedia(id, dataUrl, 'distress');
+      tagged[i].localFull = true;
+      downloaded += 1;
+    }
+    if (downloaded) {
+      const now = new Date().toISOString();
+      if (record.distress) record.distress.updatedAt = now;
+      record.updatedAt = now;
+      await window.ToolboxDB.saveCustomerFile(record);
+      noteLocalSave(record.id);
+    }
+    return { downloaded: downloaded, tagged: tagged.length, record: record };
+  }
+
+  async function downloadJobWalkVideo(customerFileId, videoId) {
+    const record = await window.ToolboxDB.getCustomerFile(customerFileId);
+    if (!record) throw new SyncError('sync', 'Customer File missing.');
+    const blob = await getRemoteMediaBlob(videoId);
+    await putLocalMedia(videoId, blob, 'distress');
+    return { id: videoId, size: blob.size, type: blob.type };
   }
 
   /**
@@ -2095,17 +2503,23 @@
   async function pushComponent(record, name) {
     const payload = extractComponent(record, name);
     const mediaIds = mediaIdsForComponent(record, name);
-    const kind = name === 'distress' ? 'distress' : 'plans';
     const label = COMPONENT_LABELS[name] || name;
     const optional = mediaOptional(name);
     const missing = [];
     if (mediaIds.length) emitProgress({ stage: 'up', component: name, label: label, done: 0, total: mediaIds.length });
     const pushOne = async function (mediaId) {
       try {
-        await ensureRemoteMedia(mediaId, kind === 'distress' ? 'distress' : 'plan');
+        await ensureRemoteMedia(mediaId, mediaKindForId(mediaId, name));
       } catch (err) {
         if (!optional) throw err;
-        missing.push({ component: name, label: MEDIA_NOUNS[name] || label, mediaId: mediaId, where: 'up' });
+        missing.push({
+          component: name,
+          label: isDistressCheckpointMediaId(mediaId)
+            ? 'Distress field checkpoint'
+            : (MEDIA_NOUNS[name] || label),
+          mediaId: mediaId,
+          where: 'up',
+        });
       }
     };
     pushOne.onDone = function (done, total) {
@@ -2120,18 +2534,27 @@
     const payload = await getRemoteComponent(record.id, name);
     if (payload == null) return { pulled: false, mediaOk: true, missingMedia: [] };
     // Required media must be local before the component becomes authoritative.
+    // Distress: photographs are the working survey; fieldCheckpointMediaId is
+    // recovery material only. applyComponent assigns the component as-is —
+    // nothing here copies checkpoint.survey into working pins/drawings.
     const mediaIds = mediaIdsFromPayload(payload, name);
-    const kind = name === 'distress' ? 'distress' : 'plan';
     const label = COMPONENT_LABELS[name] || name;
     const optional = mediaOptional(name);
     const missing = [];
     if (mediaIds.length) emitProgress({ stage: 'down', component: name, label: label, done: 0, total: mediaIds.length });
     const pullOne = async function (mediaId) {
       try {
-        await ensureLocalMedia(mediaId, kind === 'distress' ? 'distress' : 'plan');
+        await ensureLocalMedia(mediaId, mediaKindForId(mediaId, name));
       } catch (err) {
         if (!optional) throw requiredMediaFailure(err, name);
-        missing.push({ component: name, label: MEDIA_NOUNS[name] || label, mediaId: mediaId, where: 'down' });
+        missing.push({
+          component: name,
+          label: isDistressCheckpointMediaId(mediaId)
+            ? 'Distress field checkpoint'
+            : (MEDIA_NOUNS[name] || label),
+          mediaId: mediaId,
+          where: 'down',
+        });
       }
     };
     pullOne.onDone = function (done, total) {
@@ -2681,6 +3104,7 @@
     if (survey) row.fieldWorkDate = survey;
     if (created) row.createdAt = created;
     if (trimStr(index.deletedAt)) row.deletedAt = trimStr(index.deletedAt);
+    if (index.status === 'visit') row.status = 'visit';
     const place = indexPlace(index);
     if (place) {
       row.propertyAddressLat = place.lat;
@@ -2801,6 +3225,35 @@
         sourceName ? 'Quick Capture photo — ' + sourceName : 'Quick Capture photo',
       );
     });
+    const walk = distress && distress.jobWalk && typeof distress.jobWalk === 'object'
+      ? distress.jobWalk
+      : null;
+    const walkNotes = walk && Array.isArray(walk.notes) ? walk.notes : [];
+    walkNotes.forEach(function (note) {
+      if (!note || typeof note.audioId !== 'string' || note.audioId.indexOf('vm_') !== 0) return;
+      exploreConsiderMedia(refs, notes, 'distress.json', note.audioId, 'job-walk-audio', 'Job Walk audio note');
+    });
+    const walkVideos = walk && Array.isArray(walk.videos) ? walk.videos : [];
+    walkVideos.forEach(function (clip) {
+      if (!clip || typeof clip.id !== 'string' || clip.id.indexOf('vid_') !== 0) return;
+      const sourceName = trimStr(clip.sourceName);
+      exploreConsiderMedia(
+        refs,
+        notes,
+        'distress.json',
+        clip.id,
+        'job-walk-video',
+        sourceName ? 'Job Walk video — ' + sourceName : 'Job Walk video',
+      );
+    });
+    exploreConsiderMedia(
+      refs,
+      notes,
+      'distress.json',
+      distress && distress.fieldCheckpointMediaId,
+      'distress-checkpoint',
+      'Distress Survey field checkpoint',
+    );
     explorePushPhotoCollection(refs, notes, 'distress.json', distress && distress.unassignedPhotos, 'unassigned-photo', 'Unassigned photo');
     explorePushPhotoCollection(refs, notes, 'distress.json', distress && distress.generalPhotos, 'general-photo', 'General photo');
     // record.generalPhotos is not written by customer sync. Read it only
@@ -2918,6 +3371,7 @@
       'general-photo': 3,
       plan: 1,
       'floor-pdf': 1,
+      'distress-checkpoint': 1,
       'floor-figure': 2,
       'diagnostics-figure': 1,
       'report-overview': 2,
@@ -3754,6 +4208,78 @@
     return response.json();
   }
 
+  /**
+   * Sandia Geo Drop Box -- a 14-day download page for a job's files. Access-gated create, upload,
+   * finalize and remove; the public page is served without sign-in under lookbook/{token}/.
+   * A file goes up in fixed-size parts (R2 multipart) so one that is bigger than a single request
+   * can carry still arrives whole. Each part is retried a few times before the whole send fails.
+   */
+  async function dropCreate(meta) {
+    const body = Object.assign({}, meta || {}, { kind: 'drop' });
+    const response = await apiFetch('/lookbook', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    return response.json();
+  }
+
+  async function dropUploadFile(token, name, blob, contentType, onProgress) {
+    const base = '/lookbook/' + encodeURIComponent(token) + '/uploads/' + encodeURIComponent(name);
+    const startRes = await apiFetch(base, {
+      method: 'POST',
+      headers: { 'content-type': contentType || blob.type || 'application/octet-stream' },
+    });
+    const started = await startRes.json();
+    const partBytes = started.partBytes || 8 * 1024 * 1024;
+    const total = blob.size;
+    const parts = [];
+    let sent = 0;
+    for (let at = 0, n = 1; at < total; at += partBytes, n += 1) {
+      const chunk = blob.slice(at, Math.min(total, at + partBytes));
+      let part = null;
+      for (let attempt = 1; attempt <= 3 && !part; attempt += 1) {
+        try {
+          const res = await apiFetch(base + '?uploadId=' + encodeURIComponent(started.uploadId) + '&part=' + n, {
+            method: 'PUT',
+            headers: { 'content-type': 'application/octet-stream' },
+            body: chunk,
+            timeoutMs: 180000,
+          });
+          part = await res.json();
+        } catch (err) {
+          if (attempt === 3 || (err && (err.code === 'auth' || err.code === 'config'))) throw err;
+          await new Promise(function (resolve) { setTimeout(resolve, 600 * attempt); });
+        }
+      }
+      parts.push({ partNumber: part.partNumber, etag: part.etag });
+      sent += chunk.size;
+      if (typeof onProgress === 'function') onProgress(sent, total);
+    }
+    if (!parts.length) throw new SyncError('input', 'The file is empty.');
+    const doneRes = await apiFetch(base + '/complete', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ uploadId: started.uploadId, parts: parts }),
+    });
+    const done = await doneRes.json();
+    return { name: started.name, bytes: done.bytes };
+  }
+
+  async function dropFinalize(token, payload) {
+    const response = await apiFetch('/lookbook/' + encodeURIComponent(token) + '/finalize', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload || {}),
+    });
+    return response.json();
+  }
+
+  async function dropRemove(token) {
+    const response = await apiFetch('/lookbook/' + encodeURIComponent(token), { method: 'DELETE' });
+    return response.json();
+  }
+
   window.ToolboxSync = {
     COMPONENTS: COMPONENTS,
     REMOTE_PULL_EPOCH: REMOTE_PULL_EPOCH,
@@ -3769,6 +4295,24 @@
     mediaIdsForComponent: mediaIdsForComponent,
     planMediaIds: planMediaIds,
     distressPhotoIds: distressPhotoIds,
+    travelDistressMediaIds: travelDistressMediaIds,
+    quickCaptureMediaIds: quickCaptureMediaIds,
+    jobWalkVideoMediaIds: jobWalkVideoMediaIds,
+    distressMediaIdsForPush: distressMediaIdsForPush,
+    distressMediaIdsForPull: distressMediaIdsForPull,
+    thumbMediaKey: thumbMediaKey,
+    uploadJobWalkVideos: function (id) {
+      return enqueueSyncWork(function () { return uploadJobWalkVideos(id); });
+    },
+    downloadTaggedQuickCapture: function (id) {
+      return enqueueSyncWork(function () { return downloadTaggedQuickCapture(id); });
+    },
+    downloadJobWalkVideo: function (customerFileId, videoId) {
+      return enqueueSyncWork(function () { return downloadJobWalkVideo(customerFileId, videoId); });
+    },
+    storeQuickCaptureThumbnail: storeQuickCaptureThumbnail,
+    materializeQuickCaptureThumbs: materializeQuickCaptureThumbs,
+    distressCheckpointMediaIds: distressCheckpointMediaIds,
     reportMediaIds: reportMediaIds,
     SyncError: SyncError,
     syncNow: function (options) {
@@ -3826,6 +4370,10 @@
     createLookbook: createLookbook,
     uploadLookbookFile: uploadLookbookFile,
     finalizeLookbook: finalizeLookbook,
+    dropCreate: dropCreate,
+    dropUploadFile: dropUploadFile,
+    dropFinalize: dropFinalize,
+    dropRemove: dropRemove,
     deleteRemoteCustomerFile: deleteRemoteCustomerFile,
     exploreListFiles: exploreListFiles,
     exploreListCustomerFile: exploreListCustomerFile,
@@ -3865,6 +4413,11 @@
       decideComponentAction: decideComponentAction,
       compareInventories: compareInventories,
       mediaIdsFromPayload: mediaIdsFromPayload,
+      distressMediaIdsForPush: distressMediaIdsForPush,
+      distressMediaIdsForPull: distressMediaIdsForPull,
+      travelDistressMediaIds: travelDistressMediaIds,
+      quickCaptureMediaIds: quickCaptureMediaIds,
+      jobWalkVideoMediaIds: jobWalkVideoMediaIds,
       stampComponentRevision: stampComponentRevision,
       isDefaultCustomerShellFields: isDefaultCustomerShellFields,
       isDefaultPlansShellPayload: isDefaultPlansShellPayload,
@@ -3878,6 +4431,12 @@
       fieldWorkSurveyDate: fieldWorkSurveyDate,
       CABINET_SEARCH_FIELDS: CABINET_SEARCH_FIELDS,
       syncOneRecord: syncOneRecord,
+      uploadJobWalkVideos: uploadJobWalkVideos,
+      downloadTaggedQuickCapture: downloadTaggedQuickCapture,
+      downloadJobWalkVideo: downloadJobWalkVideo,
+      materializeQuickCaptureThumbs: materializeQuickCaptureThumbs,
+      thumbMediaKey: thumbMediaKey,
+      ensureRemoteMedia: ensureRemoteMedia,
     },
   };
 })();

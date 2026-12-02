@@ -17,6 +17,24 @@
     activeFileFlush = fn;
   }
 
+  /**
+   * A view that keeps state of its own (the Customer File editor) registers how to
+   * wind itself up. render() runs it before the next view is drawn, so a screen that
+   * is no longer on show can never act on whatever is on screen next.
+   * (Nov 13, 2026: an earlier file's editor kept listening on the shared container and
+   * saved what was typed into a later file's form into the earlier file.)
+   */
+  let activeViewCleanup = null;
+  function registerViewCleanup(fn) {
+    activeViewCleanup = fn;
+  }
+  function runViewCleanup() {
+    const fn = activeViewCleanup;
+    activeViewCleanup = null;
+    if (!fn) return;
+    try { fn(); } catch (err) { console.error('View cleanup failed:', err); }
+  }
+
   const FIELD_DEFS = {
     primary: [
       { id: 'firstName', label: 'First name', type: 'text' },
@@ -29,6 +47,7 @@
     ],
     additional: [
       { id: 'companyName', label: 'Company / organization', type: 'text', full: true },
+      { id: 'contactTitle', label: 'Contact title / role', type: 'text', full: true },
       { id: 'spouseName', label: 'Spouse / partner name', type: 'text', full: true },
       { id: 'spouseCellPhone', label: 'Spouse / partner cell phone', type: 'tel' },
       { id: 'spouseHomePhone', label: 'Spouse / partner home phone', type: 'tel' },
@@ -64,6 +83,7 @@
       email: '',
       notes: '',
       companyName: '',
+      contactTitle: '',
       spouseName: '',
       spouseCellPhone: '',
       spouseHomePhone: '',
@@ -75,15 +95,208 @@
     };
   }
 
+  /** Initial Visit mark. Absent on ordinary Customer Files (must stay as today). */
+  function isVisitRecord(record) {
+    return !!(record && record.status === 'visit');
+  }
+
+  function todayIsoDate() {
+    const d = new Date();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+
+  function blankInitialVisit(id) {
+    const record = blankCustomerFile(id);
+    record.status = 'visit';
+    record.distress = {
+      updatedAt: new Date().toISOString(),
+      pins: [],
+      quickCapture: [],
+      jobWalk: {
+        updatedAt: '',
+        notes: [],
+        videos: [],
+        visitDate: todayIsoDate(),
+        visitTime: '',
+        followUpDate: '',
+        outcomes: {
+          noProblems: false,
+          recommendFloor: false,
+          recommendDistress: false,
+          wantsQuote: false,
+          callBack: false,
+        },
+      },
+    };
+    return record;
+  }
+
+  /** Scheduled appointment on an Initial Visit (date + optional time of day). */
+  function visitSchedule(record) {
+    const walk = record && record.distress && record.distress.jobWalk &&
+      typeof record.distress.jobWalk === 'object'
+      ? record.distress.jobWalk
+      : null;
+    return {
+      date: walk && typeof walk.visitDate === 'string' ? walk.visitDate : '',
+      time: walk && typeof walk.visitTime === 'string' ? walk.visitTime : '',
+    };
+  }
+
+  function formatVisitScheduleDate(isoDate) {
+    if (!isoDate || !/^\d{4}-\d{2}-\d{2}$/.test(isoDate)) return '';
+    const d = new Date(isoDate + 'T12:00:00');
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  }
+
+  function formatVisitScheduleTime(hhmm) {
+    if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) return '';
+    const parts = hhmm.split(':');
+    const h = Number(parts[0]);
+    const m = Number(parts[1]);
+    if (!Number.isFinite(h) || !Number.isFinite(m)) return '';
+    const d = new Date();
+    d.setHours(h, m, 0, 0);
+    return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function visitScheduleSortKey(record) {
+    const s = visitSchedule(record);
+    const date = s.date || '9999-12-31';
+    const time = s.time || '99:99';
+    return date + 'T' + time;
+  }
+
+  function fillVisitScheduleMeta(metaEl, record) {
+    metaEl.textContent = '';
+    metaEl.classList.add('cabinet-row__schedule');
+    const s = visitSchedule(record);
+    const dateLabel = formatVisitScheduleDate(s.date);
+    const timeLabel = formatVisitScheduleTime(s.time);
+    if (dateLabel) {
+      const dateSpan = document.createElement('span');
+      dateSpan.className = 'cabinet-row__when cabinet-row__when--date';
+      dateSpan.innerHTML =
+        '<span class="cabinet-row__when-ico" aria-hidden="true">' +
+        '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" ' +
+        'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+        '<rect x="2" y="3.5" width="12" height="10.5" rx="1.5"/>' +
+        '<path d="M5 2v2.5M11 2v2.5M2 7h12"/></svg></span>';
+      const dateText = document.createElement('span');
+      dateText.textContent = dateLabel;
+      dateSpan.appendChild(dateText);
+      metaEl.appendChild(dateSpan);
+    }
+    if (timeLabel) {
+      if (dateLabel) metaEl.appendChild(document.createTextNode(' · '));
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'cabinet-row__when cabinet-row__when--time';
+      timeSpan.innerHTML =
+        '<span class="cabinet-row__when-ico" aria-hidden="true">' +
+        '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" ' +
+        'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+        '<circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.2L10.2 10"/></svg></span>';
+      const timeText = document.createElement('span');
+      timeText.textContent = timeLabel;
+      timeSpan.appendChild(timeText);
+      metaEl.appendChild(timeSpan);
+    }
+    if (!dateLabel && !timeLabel) {
+      metaEl.textContent = 'Set schedule';
+      metaEl.classList.add('is-unset');
+    }
+  }
+
+  /** Business customers (Tim, Nov 13, 2026): `customerType === 'business'`; absent or anything else is personal. */
+  function isBusinessRecord(record) {
+    return !!(record && record.customerType === 'business');
+  }
+
+  function contactPerson(record) {
+    return ((record.firstName || '') + ' ' + (record.lastName || '')).trim();
+  }
+
+  /** A business is titled by its company, with the contact person underneath. */
   function displayName(record) {
-    const name = ((record.firstName || '') + ' ' + (record.lastName || '')).trim();
-    return name || 'New Customer File';
+    const person = contactPerson(record);
+    const company = (record.companyName || '').trim();
+    if (isBusinessRecord(record) && company) return company;
+    if (person) return person;
+    if (company) return company;
+    return isVisitRecord(record) ? 'New Initial Visit' : 'New Customer File';
+  }
+
+  /** "Jane Doe · Manager" for a business file that has both a company and a contact; else ''. */
+  function contactLine(record) {
+    if (!isBusinessRecord(record) || !(record.companyName || '').trim()) return '';
+    const person = contactPerson(record);
+    if (!person) return '';
+    const title = (record.contactTitle || '').trim();
+    return title ? person + ' · ' + title : person;
   }
 
   function displayAddress(record) {
     const addr = (record.propertyAddress || '').trim();
     if (!addr) return 'No property address yet';
     return addr.split('\n')[0].trim() || 'No property address yet';
+  }
+
+  /**
+   * The address as it is written on an envelope: the street, then the city,
+   * state and ZIP on the line below. Tim, Nov 7, 2026: "if we need to go to
+   * two lines ... then it needs to be formatted like a proper address." An
+   * address typed on two lines keeps its own break; one written on one line
+   * breaks at its first comma, which is where the street ends.
+   */
+  function addressLines(record) {
+    const addr = String((record && record.propertyAddress) || '').trim();
+    if (!addr) return null;
+    const lines = addr.split('\n').map(function (line) { return line.trim(); }).filter(Boolean);
+    if (lines.length > 1) return { street: lines[0], locality: lines.slice(1).join(', ') };
+    const comma = addr.indexOf(',');
+    if (comma <= 0) return { street: addr, locality: '' };
+    return { street: addr.slice(0, comma).trim(), locality: addr.slice(comma + 1).trim() };
+  }
+
+  function fillAddress(el, record) {
+    const parts = addressLines(record);
+    el.textContent = '';
+    if (!parts) {
+      el.textContent = 'No property address yet';
+      return;
+    }
+    [parts.street, parts.locality].forEach(function (text) {
+      if (!text) return;
+      const line = document.createElement('span');
+      line.className = 'address-line';
+      line.textContent = text;
+      el.appendChild(line);
+    });
+  }
+
+  /** Tap address → same Apple/Google chooser as TLS (must stay sync with the tap). */
+  function bindAddressMapsTap(el, address) {
+    const dest = String(address || '').trim();
+    if (!el || !dest) return;
+    el.classList.add('is-maps-link');
+    el.setAttribute('role', 'link');
+    el.tabIndex = 0;
+    el.title = 'Open directions';
+    el.setAttribute('aria-label', 'Open directions to ' + dest);
+    function openMaps(event) {
+      // Capture + stop so the parent cabinet-row <button> does not open the file.
+      event.preventDefault();
+      event.stopPropagation();
+      openPropertyDirections(dest);
+    }
+    el.addEventListener('click', openMaps, true);
+    el.addEventListener('keydown', function (event) {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      openMaps(event);
+    });
   }
 
   function formatUpdated(iso) {
@@ -154,6 +367,41 @@
   }
 
   /**
+   * Field capture that gates list-row Delete (Tim, Nov 7, 2026).
+   * Distress pin locations with pictures, or Floor Survey points.
+   * A floor plan alone is not this bar — plans may still delete locally
+   * from the On-this-device ••• menu.
+   */
+  function hasFieldCaptureCustomerData(record) {
+    if (!record) return false;
+    const distress = record.distress || {};
+    const pins = Array.isArray(distress.pins) ? distress.pins : [];
+    for (let i = 0; i < pins.length; i++) {
+      const photos = pins[i] && Array.isArray(pins[i].photos) ? pins[i].photos : [];
+      if (photos.length) return true;
+    }
+    if (Array.isArray(distress.quickCapture) && distress.quickCapture.length) return true;
+    if (distress.photoSources && typeof distress.photoSources === 'object' &&
+        Object.keys(distress.photoSources).length) {
+      return true;
+    }
+    const walk = distress.jobWalk && typeof distress.jobWalk === 'object' ? distress.jobWalk : null;
+    if (walk && Array.isArray(walk.videos) && walk.videos.length) return true;
+    if (walk && Array.isArray(walk.notes) && walk.notes.some(function (note) {
+      return !!(note && (note.audioId || (typeof note.text === 'string' && note.text.trim())));
+    })) {
+      return true;
+    }
+    const floor = record.floorSurvey || {};
+    const layers = floor.byCanvasId && typeof floor.byCanvasId === 'object'
+      ? Object.values(floor.byCanvasId)
+      : [];
+    return layers.some(function (layer) {
+      return !!(layer && Array.isArray(layer.points) && layer.points.length);
+    });
+  }
+
+  /**
    * A positive no-remote result may delete on this device.
    * An empty stub asks once. A file with customer or survey information
    * asks once, then deletes locally. Unknown cabinet status is not this path.
@@ -164,7 +412,7 @@
     if (planReadiness(record).hasPlan) return false;
     const textKeys = [
       'firstName', 'lastName', 'propertyAddress', 'mailingAddress',
-      'cellPhone', 'homePhone', 'email', 'notes', 'companyName',
+      'cellPhone', 'homePhone', 'email', 'notes', 'companyName', 'contactTitle',
       'spouseName', 'spouseCellPhone', 'spouseHomePhone', 'spouseEmail',
     ];
     for (let i = 0; i < textKeys.length; i++) {
@@ -265,13 +513,259 @@
 
   // ---- Routing ----------------------------------------------------------
   //
-  // #/file/:id          → Customer File home (hub)
+  // #/file/:id          → Customer File home (hub; Sandia Geo or TLS side)
+  // #/file/:id/tls      → TLS side of the same Customer File
+  // #/file/:id/job-walk → Job Walk (TLS)
   // #/file/:id/edit     → edit contact + plans
   // #/file/:id/plan     → redirect to edit (legacy)
   // #/file/:id/report   → Report Builder workspace shell
   // #/file/:id/repair   → Plan of Repair worksheet
   // #/file/:id/diagnostics → existing Floor Survey 3D view
   // #/file/:id/<app>    → connected workspace, or a not-yet-connected stub
+
+  function fileSideKey(id) {
+    return 'toolbox.cf.side.' + String(id || '');
+  }
+
+  function getFileSide(id) {
+    try {
+      return sessionStorage.getItem(fileSideKey(id)) === 'tls' ? 'tls' : 'geo';
+    } catch (err) {
+      return 'geo';
+    }
+  }
+
+  function setFileSide(id, side) {
+    try {
+      sessionStorage.setItem(fileSideKey(id), side === 'tls' ? 'tls' : 'geo');
+    } catch (err) { /* ignore */ }
+  }
+
+  function mapsPreferenceSync() {
+    try {
+      const v = localStorage.getItem('toolbox.mapsPreference');
+      return v === 'apple' || v === 'google' ? v : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function rememberMapsPreference(value) {
+    try {
+      localStorage.setItem('toolbox.mapsPreference', value);
+    } catch (err) { /* ignore */ }
+    if (window.ToolboxDB && typeof window.ToolboxDB.putSetting === 'function') {
+      window.ToolboxDB.putSetting('mapsPreference', value).catch(function () {});
+    }
+  }
+
+  function isIosDevice() {
+    return /iPad|iPhone|iPod/.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  /**
+   * Open directions in the chosen maps app.
+   * On iPhone, https://maps.apple.com + window.open(_blank) hands off to Maps
+   * but leaves an empty Safari sheet that covers Toolbox on return (Tim, Nov 12).
+   * Use the maps: / comgooglemaps: schemes there so the OS opens the app only.
+   */
+  function openMapsUrl(kind, address) {
+    const encoded = encodeURIComponent(String(address || '').trim());
+    if (!encoded) return;
+    const ios = isIosDevice();
+    let url;
+    let newTab = false;
+    if (kind === 'apple') {
+      url = ios
+        ? ('maps:?daddr=' + encoded)
+        : ('https://maps.apple.com/?daddr=' + encoded);
+      newTab = !ios;
+    } else if (ios) {
+      url = 'comgooglemaps://?daddr=' + encoded + '&directionsmode=driving';
+    } else {
+      url = 'https://www.google.com/maps/dir/?api=1&destination=' + encoded;
+      newTab = true;
+    }
+    if (newTab) {
+      window.open(url, '_blank', 'noopener');
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = url;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  function openVisitNotesReader(record) {
+    const fileId = record && record.id;
+    const notes = record && record.distress && record.distress.jobWalk &&
+      Array.isArray(record.distress.jobWalk.notes)
+      ? record.distress.jobWalk.notes.slice().reverse()
+      : [];
+    const locked = !!(record && window.ToolboxSync &&
+      typeof window.ToolboxSync.heldElsewhere === 'function' &&
+      window.ToolboxSync.heldElsewhere(record));
+    const existing = document.getElementById('visit-notes-reader');
+    if (existing) existing.parentNode.removeChild(existing);
+    const overlay = document.createElement('div');
+    overlay.id = 'visit-notes-reader';
+    overlay.className = 'maps-choice';
+    const card = document.createElement('div');
+    card.className = 'maps-choice__card maps-choice__card--notes';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-label', 'Visit notes');
+    const title = document.createElement('p');
+    title.className = 'maps-choice__title';
+    title.textContent = 'Visit notes';
+    card.appendChild(title);
+    if (locked) {
+      const lock = document.createElement('p');
+      lock.className = 'jw-empty';
+      lock.textContent = 'Checked out elsewhere — view only.';
+      card.appendChild(lock);
+    }
+    const list = document.createElement('div');
+    list.className = 'jw-notes';
+    if (!notes.length) {
+      const empty = document.createElement('p');
+      empty.className = 'jw-empty';
+      empty.textContent = 'No visit notes on this Customer File.';
+      list.appendChild(empty);
+    } else {
+      notes.forEach(function (note) {
+        const article = document.createElement('article');
+        article.className = 'jw-note';
+        const head = document.createElement('header');
+        head.className = 'jw-note__head';
+        const who = note.speaker === 'homeowner' ? 'Homeowner' : 'Investigator';
+        const when = note.at ? new Date(note.at).toLocaleString() : '';
+        head.textContent = who + (when ? ' · ' + when : '');
+        article.appendChild(head);
+        const text = document.createElement('textarea');
+        text.className = 'jw-note__text jw-note__edit';
+        text.rows = Math.min(14, Math.max(3, String(note.text || '').split('\n').length + 1));
+        text.value = note.text || '';
+        text.setAttribute('aria-label', 'Visit note text');
+        text.disabled = locked;
+        article.appendChild(text);
+        if (note.audioId) {
+          const audio = document.createElement('audio');
+          audio.controls = true;
+          audio.preload = 'none';
+          audio.className = 'jw-note__audio';
+          var getAudio = window.ToolboxJobWalk &&
+            typeof window.ToolboxJobWalk.getStoredMedia === 'function'
+            ? window.ToolboxJobWalk.getStoredMedia
+            : null;
+          if (getAudio) {
+            getAudio(note.audioId).then(function (value) {
+              if (typeof value === 'string' && value.indexOf('data:') === 0) {
+                audio.src = value;
+              } else if (value instanceof Blob) {
+                audio.src = URL.createObjectURL(value);
+              }
+            }).catch(function () {});
+          }
+          article.appendChild(audio);
+        }
+        if (!locked) {
+          const saveBtn = document.createElement('button');
+          saveBtn.type = 'button';
+          saveBtn.className = 'btn btn--secondary jw-note__save';
+          saveBtn.textContent = 'Save';
+          saveBtn.addEventListener('click', function () {
+            saveBtn.disabled = true;
+            window.ToolboxDB.getCustomerFile(fileId).then(function (fresh) {
+              if (!fresh || !fresh.distress || !fresh.distress.jobWalk ||
+                  !Array.isArray(fresh.distress.jobWalk.notes)) {
+                throw new Error('Missing notes');
+              }
+              const idx = fresh.distress.jobWalk.notes.findIndex(function (entry) {
+                return entry && entry.id === note.id;
+              });
+              if (idx < 0) throw new Error('Note not found');
+              fresh.distress.jobWalk.notes[idx].text = text.value;
+              const now = new Date().toISOString();
+              fresh.distress.jobWalk.updatedAt = now;
+              fresh.distress.updatedAt = now;
+              fresh.updatedAt = now;
+              return window.ToolboxDB.saveCustomerFile(fresh);
+            }).then(function () {
+              saveBtn.textContent = 'Saved';
+              setTimeout(function () { saveBtn.textContent = 'Save'; }, 1200);
+            }).catch(function (err) {
+              console.error(err);
+              saveBtn.textContent = 'Could not save';
+            }).then(function () {
+              saveBtn.disabled = false;
+            });
+          });
+          article.appendChild(saveBtn);
+        }
+        list.appendChild(article);
+      });
+    }
+    card.appendChild(list);
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'btn btn--secondary';
+    closeBtn.textContent = 'Close';
+    closeBtn.addEventListener('click', function () {
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    });
+    card.appendChild(closeBtn);
+    overlay.appendChild(card);
+    overlay.addEventListener('click', function (event) {
+      if (event.target === overlay) {
+        if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      }
+    });
+    document.body.appendChild(overlay);
+  }
+
+  /** Must run inside the user tap — no async before opening maps (iPhone Safari). */
+  function openPropertyDirections(address) {
+    const dest = String(address || '').trim();
+    if (!dest) return;
+    const pref = mapsPreferenceSync();
+    if (pref === 'apple' || pref === 'google') {
+      openMapsUrl(pref, dest);
+      return;
+    }
+    const existing = document.getElementById('maps-choice');
+    if (existing) existing.parentNode.removeChild(existing);
+    const overlay = document.createElement('div');
+    overlay.id = 'maps-choice';
+    overlay.className = 'maps-choice';
+    overlay.innerHTML =
+      '<div class="maps-choice__card" role="dialog" aria-label="Directions app">' +
+      '  <p class="maps-choice__title">Open directions with</p>' +
+      '  <button type="button" class="btn btn--accent" data-maps="apple">Apple Maps</button>' +
+      '  <button type="button" class="btn btn--secondary" data-maps="google">Google Maps</button>' +
+      '  <button type="button" class="btn btn--quiet" data-maps="cancel">Cancel</button>' +
+      '</div>';
+    overlay.addEventListener('click', function (event) {
+      const btn = event.target.closest('[data-maps]');
+      if (!btn) return;
+      const kind = btn.getAttribute('data-maps');
+      if (kind === 'apple' || kind === 'google') {
+        rememberMapsPreference(kind);
+        openMapsUrl(kind, dest);
+      }
+      if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+    });
+    document.body.appendChild(overlay);
+  }
+
+  function changeMapsPreference() {
+    try { localStorage.removeItem('toolbox.mapsPreference'); } catch (err) { /* ignore */ }
+    if (window.ToolboxDB && typeof window.ToolboxDB.putSetting === 'function') {
+      window.ToolboxDB.putSetting('mapsPreference', '').catch(function () {});
+    }
+  }
 
   function parseRoute() {
     const hash = window.location.hash || '#/';
@@ -282,7 +776,7 @@
     const exploreMatch = hash.match(/^#\/explore\/([^/]+)$/);
     if (exploreMatch) return { view: 'explore', id: decodeURIComponent(exploreMatch[1]) };
     if (hash === '#/import') return { view: 'import', id: null, allowDestinationChoice: true };
-    const match = hash.match(/^#\/file\/([^/]+)(?:\/(edit|plan|import|distress|floor|diagnostics|report|repair))?(?:\/(customer|contacts|plans))?$/);
+    const match = hash.match(/^#\/file\/([^/]+)(?:\/(edit|plan|import|distress|floor|diagnostics|report|repair|tls|job-walk))?(?:\/(customer|contacts|plans|3d))?$/);
     if (match) {
       const id = decodeURIComponent(match[1]);
       const sub = match[2] || null;
@@ -302,12 +796,21 @@
         return { view: 'report', id: id };
       }
       if (sub === 'repair') {
-        return { view: 'repair', id: id };
+        return { view: 'repair', id: id, side: 'tls' };
+      }
+      if (sub === 'job-walk') {
+        return { view: 'job-walk', id: id, side: 'tls' };
+      }
+      if (sub === 'tls') {
+        return { view: 'home', id: id, side: 'tls' };
       }
       if (sub === 'diagnostics') {
-        return { view: 'diagnostics', id: id };
+        // Diagnostics opens on a page of tools; 3D is the first of them (Tim, Nov 20, 2026).
+        if (section === '3d') return { view: 'diagnostics', id: id };
+        return { view: 'diagnostics-home', id: id };
       }
-      return { view: 'home', id: id };
+      // Normal open is always Sandia Geo. TLS is only via /tls or Open in TLS.
+      return { view: 'home', id: id, side: 'geo' };
     }
     return { view: 'cabinet' };
   }
@@ -315,6 +818,8 @@
   function render() {
     const app = document.getElementById('app-view');
     if (!app) return;
+    // The view being left saves what it holds and goes quiet before anything new is drawn.
+    runViewCleanup();
     const route = parseRoute();
     if (route.id && isMutatingRoute(route.view) &&
         window.ToolboxSync && typeof window.ToolboxSync.isCheckedOutElsewhere === 'function' &&
@@ -349,6 +854,17 @@
         window.ToolboxPlanOfRepair.unmount();
       }
     }
+    if (route.view !== 'job-walk') {
+      document.body.classList.remove('job-walk-open');
+      if (window.ToolboxJobWalk && typeof window.ToolboxJobWalk.unmount === 'function') {
+        window.ToolboxJobWalk.unmount();
+      }
+    }
+    const onTlsSide = route.side === 'tls' ||
+      route.view === 'repair' ||
+      route.view === 'job-walk' ||
+      (route.view === 'home' && route.side === 'tls');
+    document.body.classList.toggle('tls-side', !!onTlsSide);
     // Photo folders / shared photo viewer are visit chrome. Close when leaving
     // the owning Customer File hub or switching files — not on same-hub redraw.
     if (window.ToolboxRecoveredPhotos) {
@@ -371,7 +887,23 @@
     } else if (route.view === 'edit') {
       renderFileEdit(app, route.id, route.section);
     } else if (route.view === 'home') {
-      renderFileHome(app, route.id);
+      // Visits open the visit card, not Sandia Geo / TLS home.
+      window.ToolboxDB.getCustomerFile(route.id).then(function (rec) {
+        if (rec && isVisitRecord(rec) && route.side !== 'tls') {
+          window.location.replace('#/file/' + encodeURIComponent(route.id) + '/job-walk');
+          return;
+        }
+        const side = route.side === 'tls' ? 'tls' : 'geo';
+        setFileSide(route.id, side);
+        renderFileHome(app, route.id, side);
+      }).catch(function () {
+        const side = route.side === 'tls' ? 'tls' : 'geo';
+        setFileSide(route.id, side);
+        renderFileHome(app, route.id, side);
+      });
+    } else if (route.view === 'job-walk') {
+      setFileSide(route.id, 'tls');
+      renderJobWalk(app, route.id);
     } else if (route.view === 'floor') {
       renderFloorSurvey(app, route.id);
     } else if (route.view === 'distress') {
@@ -381,9 +913,12 @@
     } else if (route.view === 'report') {
       renderReportBuilder(app, route.id);
     } else if (route.view === 'repair') {
+      setFileSide(route.id, 'tls');
       renderPlanOfRepair(app, route.id);
     } else if (route.view === 'diagnostics') {
       renderDiagnostics(app, route.id);
+    } else if (route.view === 'diagnostics-home') {
+      renderDiagnosticsHome(app, route.id);
     } else if (route.view === 'app-stub') {
       renderAppStub(app, route.id, route.app);
     } else if (route.view === 'local-trash') {
@@ -417,14 +952,17 @@
       '    <h1>Customer Files</h1>' +
       '  </div>' +
       '  <div class="cabinet-hero__actions">' +
-      '    <button type="button" id="cabinet-import" class="btn btn--secondary">Import standalone export</button>' +
       '    <button type="button" id="cabinet-new" class="btn btn--accent cabinet-new">+ New Customer File</button>' +
+      '    <button type="button" id="cabinet-visit" class="btn btn--secondary cabinet-visit">+ Initial Visit</button>' +
+      '    <button type="button" id="cabinet-import" class="btn btn--secondary">Import standalone export</button>' +
       '  </div>' +
       '  <p class="cabinet-hero__lead">Open a job or create a file. Customer details and plans stay together.</p>' +
       '</section>' +
       '<p class="cabinet-notice" id="cabinet-notice" hidden></p>' +
-      '<h2 class="cabinet-section-title">On this device</h2>' +
+      '<h2 class="cabinet-section-title" id="cabinet-jobs-title">Customer Files</h2>' +
       '<div class="cabinet-list" id="cabinet-list"></div>' +
+      '<h2 class="cabinet-section-title" id="cabinet-visits-title" hidden>Visits</h2>' +
+      '<div class="cabinet-list" id="cabinet-visits-list" hidden></div>' +
       '<button type="button" id="local-trash-recovery" class="local-trash-recovery" hidden>Recover files saved only on this device</button>' +
       '<button type="button" class="file-cabinet-entry" id="open-file-cabinet" aria-label="Open File Cabinet">' +
       '  <div class="file-cabinet-entry__main">' +
@@ -436,7 +974,12 @@
       '</div>';
 
     const listEl = app.querySelector('#cabinet-list');
+    const visitsEl = app.querySelector('#cabinet-visits-list');
+    const visitsTitle = app.querySelector('#cabinet-visits-title');
     const newBtn = app.querySelector('#cabinet-new');
+    const visitBtn = app.querySelector('#cabinet-visit');
+    // Compare surveys lives under Diagnostics → Epoch only (Tim, Nov 23, 2026).
+    // The Cabinet button was a second door that sat beside TLS Initial Visit.
     const importBtn = app.querySelector('#cabinet-import');
     const localTrashLink = app.querySelector('#local-trash-recovery');
     const notice = app.querySelector('#cabinet-notice');
@@ -451,6 +994,11 @@
     newBtn.addEventListener('click', function () {
       window.location.hash = '#/file/' + generateId() + '/edit';
     });
+    if (visitBtn) {
+      visitBtn.addEventListener('click', function () {
+        openInitialVisitDialog();
+      });
+    }
     importBtn.addEventListener('click', function () {
       window.location.hash = '#/import';
     });
@@ -479,16 +1027,33 @@
 
       function paintRows() {
         listEl.innerHTML = '';
-        if (records.length === 0) {
+        if (visitsEl) visitsEl.innerHTML = '';
+        const jobs = records.filter(function (r) { return !isVisitRecord(r); });
+        const visits = records.filter(isVisitRecord).sort(function (a, b) {
+          return visitScheduleSortKey(a).localeCompare(visitScheduleSortKey(b));
+        });
+        if (jobs.length === 0) {
           const p = document.createElement('p');
           p.className = 'cabinet-empty';
           p.textContent = 'No Customer Files on this device yet.';
           listEl.appendChild(p);
-          return;
+        } else {
+          jobs.forEach(function (record) {
+            listEl.appendChild(cabinetRowNode(record));
+          });
         }
-        records.forEach(function (record) {
-          listEl.appendChild(cabinetRowNode(record));
-        });
+        if (visitsTitle && visitsEl) {
+          if (visits.length) {
+            visitsTitle.hidden = false;
+            visitsEl.hidden = false;
+            visits.forEach(function (record) {
+              visitsEl.appendChild(cabinetRowNode(record));
+            });
+          } else {
+            visitsTitle.hidden = true;
+            visitsEl.hidden = true;
+          }
+        }
       }
 
       paintRows();
@@ -528,7 +1093,7 @@
   function isMutatingRoute(view) {
     return view === 'edit' || view === 'floor' || view === 'distress' ||
       view === 'import' || view === 'report' || view === 'repair' ||
-      view === 'diagnostics' || view === 'app-stub';
+      view === 'diagnostics' || view === 'diagnostics-home' || view === 'app-stub' || view === 'job-walk';
   }
 
   function customerFileLocationLabel(kind, record) {
@@ -576,7 +1141,7 @@
     const keys = [
       'displayName', 'displayNameSearch',
       'propertyAddress', 'propertyAddressSearch',
-      'mailingAddress', 'companyName', 'spouseName',
+      'mailingAddress', 'companyName', 'contactTitle', 'spouseName',
       'email', 'spouseEmail',
       'cellPhone', 'homePhone', 'spouseCellPhone', 'spouseHomePhone',
       'firstName', 'lastName',
@@ -629,6 +1194,12 @@
     const survey = String(entry.fieldWorkDate || '').trim();
     if (survey) return survey;
     return String(entry.createdAt || '').trim();
+  }
+
+  /** The day the floor survey was done, as set in Floor Survey. Nothing else is a survey date. */
+  function floorSurveyDateOf(record) {
+    const survey = record && record.floorSurvey;
+    return survey && typeof survey.inspectionDate === 'string' ? survey.inspectionDate.trim() : '';
   }
 
   function formatFieldWorkDate(value) {
@@ -698,15 +1269,27 @@
         window.location.hash = '#/cabinet/trash';
       });
     }
+    // Newest first, by the date the row shows (survey date, else created).
+    // A row with no date goes last. Ties fall back to name, then address.
+    function cabinetEntrySortTime(entry) {
+      const text = String(cabinetIndexDateValue(entry) || '').trim();
+      if (!text) return -Infinity;
+      const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+      const at = day
+        ? new Date(Number(day[1]), Number(day[2]) - 1, Number(day[3])).getTime()
+        : Date.parse(text);
+      return Number.isFinite(at) ? at : -Infinity;
+    }
+
     function compareCabinetEntries(a, b) {
-      const addressA = String(a.propertyAddress || '').trim().toLocaleLowerCase();
-      const addressB = String(b.propertyAddress || '').trim().toLocaleLowerCase();
-      if (!addressA && addressB) return 1;
-      if (addressA && !addressB) return -1;
-      const byAddress = addressA.localeCompare(addressB);
-      if (byAddress) return byAddress;
-      return String(a.displayName || '').trim().toLocaleLowerCase()
+      const timeA = cabinetEntrySortTime(a);
+      const timeB = cabinetEntrySortTime(b);
+      if (timeA !== timeB) return timeA > timeB ? -1 : 1;
+      const byName = String(a.displayName || '').trim().toLocaleLowerCase()
         .localeCompare(String(b.displayName || '').trim().toLocaleLowerCase());
+      if (byName) return byName;
+      return String(a.propertyAddress || '').trim().toLocaleLowerCase()
+        .localeCompare(String(b.propertyAddress || '').trim().toLocaleLowerCase());
     }
 
     function applyCabinetBrowse(browse) {
@@ -736,10 +1319,34 @@
         listEl.appendChild(p);
         return;
       }
-      filtered.sort(compareCabinetEntries);
-      filtered.forEach(function (entry) {
-        listEl.appendChild(cabinetCloudRowNode(entry, app));
-      });
+      const jobs = filtered.filter(function (entry) { return entry.status !== 'visit'; });
+      const visits = filtered.filter(function (entry) { return entry.status === 'visit'; });
+      jobs.sort(compareCabinetEntries);
+      visits.sort(compareCabinetEntries);
+      if (jobs.length) {
+        const h = document.createElement('h2');
+        h.className = 'cabinet-section-title';
+        h.textContent = 'Customer Files';
+        listEl.appendChild(h);
+        jobs.forEach(function (entry) {
+          listEl.appendChild(cabinetCloudRowNode(entry, app));
+        });
+      }
+      if (visits.length) {
+        const h = document.createElement('h2');
+        h.className = 'cabinet-section-title';
+        h.textContent = 'Visits';
+        listEl.appendChild(h);
+        visits.forEach(function (entry) {
+          listEl.appendChild(cabinetCloudRowNode(entry, app));
+        });
+      }
+      if (!jobs.length && !visits.length) {
+        const p = document.createElement('p');
+        p.className = 'cabinet-empty';
+        p.textContent = 'No Customer Files match that search.';
+        listEl.appendChild(p);
+      }
     }
 
     searchInput.addEventListener('input', paintList);
@@ -779,22 +1386,27 @@
     const index = document.createElement('div');
     index.className = 'cabinet-index';
 
+    // The name leads (Tim, Dec 1, 2026: "I think I know the names better"),
+    // the way File Explorer's rows do. Address, date and status sit under it.
+    const owner = document.createElement('span');
+    owner.className = 'cabinet-index__owner';
+    owner.textContent = cabinetIndexOwner(entry);
+
+    const sub = document.createElement('span');
+    sub.className = 'cabinet-index__sub';
+
     const address = document.createElement('span');
     address.className = 'cabinet-index__address';
     address.textContent = cabinetIndexAddress(entry);
+    bindAddressMapsTap(address, entry.propertyAddress);
+    sub.appendChild(address);
 
     const meta = document.createElement('span');
     meta.className = 'cabinet-index__meta';
 
-    const owner = document.createElement('span');
-    owner.className = 'cabinet-index__owner';
-    owner.textContent = cabinetIndexOwner(entry);
-    meta.appendChild(owner);
-
     const dateValue = cabinetIndexDateValue(entry);
     const dateLabel = formatFieldWorkDate(dateValue);
     if (dateLabel) {
-      meta.appendChild(document.createTextNode(' · '));
       const date = document.createElement('time');
       date.className = 'cabinet-index__date';
       date.dateTime = dateValue;
@@ -804,15 +1416,16 @@
 
     const statusLabel = cabinetIndexStatus(entry);
     if (statusLabel) {
-      meta.appendChild(document.createTextNode(' · '));
+      if (meta.childNodes.length) meta.appendChild(document.createTextNode(' · '));
       const status = document.createElement('span');
       status.className = 'cabinet-index__status';
       status.textContent = statusLabel;
       meta.appendChild(status);
     }
+    if (meta.childNodes.length) sub.appendChild(meta);
 
-    index.appendChild(address);
-    index.appendChild(meta);
+    index.appendChild(owner);
+    index.appendChild(sub);
     main.appendChild(index);
     row.classList.add('cabinet-row--index');
     row.appendChild(main);
@@ -1082,25 +1695,117 @@
     });
   }
 
+  function openInitialVisitDialog() {
+    const existing = document.getElementById('initial-visit-dialog');
+    if (existing) existing.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'initial-visit-dialog';
+    overlay.className = 'iv-dialog';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'New Initial Visit');
+    overlay.innerHTML =
+      '<form class="iv-dialog__panel" id="iv-form">' +
+      '  <h2 class="iv-dialog__title">Initial Visit</h2>' +
+      '  <p class="iv-dialog__lead">Name, phone, address, and when you are going. No plan required.</p>' +
+      '  <label class="iv-field"><span>First name</span><input type="text" id="iv-first" autocomplete="given-name"></label>' +
+      '  <label class="iv-field"><span>Last name</span><input type="text" id="iv-last" autocomplete="family-name"></label>' +
+      '  <label class="iv-field"><span>Phone</span><input type="tel" id="iv-phone" autocomplete="tel"></label>' +
+      '  <label class="iv-field"><span>Address</span>' +
+      '    <textarea id="iv-address" rows="2" placeholder="Street address, city, state, ZIP" autocomplete="street-address"></textarea>' +
+      '  </label>' +
+      '  <div class="iv-schedule-fields">' +
+      '    <label class="iv-field"><span>Date</span><input type="date" id="iv-date"></label>' +
+      '    <label class="iv-field"><span>Time</span><input type="time" id="iv-time" step="300"></label>' +
+      '  </div>' +
+      '  <div class="iv-dialog__actions">' +
+      '    <button type="button" class="btn btn--quiet" id="iv-cancel">Cancel</button>' +
+      '    <button type="submit" class="btn btn--accent" id="iv-start">Start visit</button>' +
+      '  </div>' +
+      '</form>';
+    const dateInput = overlay.querySelector('#iv-date');
+    if (dateInput) dateInput.value = todayIsoDate();
+    document.body.appendChild(overlay);
+    const first = overlay.querySelector('#iv-first');
+    if (first) first.focus();
+    function close() { overlay.remove(); }
+    overlay.querySelector('#iv-cancel').addEventListener('click', close);
+    overlay.addEventListener('click', function (event) {
+      if (event.target === overlay) close();
+    });
+    overlay.querySelector('#iv-form').addEventListener('submit', function (event) {
+      event.preventDefault();
+      const id = generateId();
+      const record = blankInitialVisit(id);
+      record.firstName = (overlay.querySelector('#iv-first').value || '').trim();
+      record.lastName = (overlay.querySelector('#iv-last').value || '').trim();
+      record.cellPhone = (overlay.querySelector('#iv-phone').value || '').trim();
+      record.propertyAddress = (overlay.querySelector('#iv-address').value || '').trim();
+      const schedDate = (overlay.querySelector('#iv-date').value || '').trim() || todayIsoDate();
+      const schedTime = (overlay.querySelector('#iv-time').value || '').trim();
+      record.distress.jobWalk.visitDate = schedDate;
+      record.distress.jobWalk.visitTime = schedTime;
+      record.customerUpdatedAt = new Date().toISOString();
+      record.updatedAt = record.customerUpdatedAt;
+      if (window.ToolboxPlanSetup) window.ToolboxPlanSetup.ensurePlanSetup(record);
+      const startBtn = overlay.querySelector('#iv-start');
+      if (startBtn) {
+        startBtn.disabled = true;
+        startBtn.textContent = 'Saving…';
+      }
+      window.ToolboxDB.saveCustomerFile(record).then(function () {
+        close();
+        window.location.hash = '#/file/' + encodeURIComponent(id) + '/job-walk';
+      }).catch(function (err) {
+        console.error(err);
+        if (startBtn) {
+          startBtn.disabled = false;
+          startBtn.textContent = 'Start visit';
+        }
+        window.alert('Could not save Initial Visit offline — try again.');
+      });
+    });
+  }
+
   function cabinetRowNode(record) {
     const lockedLabel = window.ToolboxSync &&
       typeof window.ToolboxSync.foreignCheckoutLabel === 'function'
       ? window.ToolboxSync.foreignCheckoutLabel(record.id)
       : '';
     const shell = document.createElement('div');
-    shell.className = 'cabinet-row-shell' + (lockedLabel ? ' is-checked-out-elsewhere' : '');
+    shell.className = 'cabinet-row-shell' + (lockedLabel ? ' is-checked-out-elsewhere' : '') +
+      (isVisitRecord(record) ? ' cabinet-row-shell--visit' : '');
     shell.dataset.customerFileId = record.id;
     if (lockedLabel) shell.dataset.checkoutLock = lockedLabel;
 
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'cabinet-row';
-    row.addEventListener('click', function () {
-      window.location.hash = '#/file/' + encodeURIComponent(record.id);
-    });
+    const canCheckIn = !lockedLabel && !cabinetTrashPending(record);
 
-    const main = document.createElement('span');
-    main.className = 'cabinet-row__main';
+    // Row is a div (not a button) when Check In is present so the action can
+    // sit inside the same card as File Cabinet Check Out — nesting a button
+    // inside a button is invalid HTML and left the control floating outside.
+    const row = document.createElement(canCheckIn ? 'div' : 'button');
+    if (!canCheckIn) row.type = 'button';
+    row.className = 'cabinet-row' + (canCheckIn ? ' cabinet-row--with-checkin' : '');
+    function openFile(event) {
+      if (event && event.target && event.target.closest && event.target.closest('.is-maps-link')) return;
+      if (isVisitRecord(record)) {
+        window.location.hash = '#/file/' + encodeURIComponent(record.id) + '/job-walk';
+        return;
+      }
+      window.location.hash = '#/file/' + encodeURIComponent(record.id);
+    }
+    if (!canCheckIn) {
+      row.addEventListener('click', openFile);
+    }
+
+    const main = document.createElement(canCheckIn ? 'button' : 'span');
+    if (canCheckIn) {
+      main.type = 'button';
+      main.className = 'cabinet-row__main cabinet-row__open';
+      main.addEventListener('click', openFile);
+    } else {
+      main.className = 'cabinet-row__main';
+    }
 
     const name = document.createElement('span');
     name.className = 'cabinet-row__name';
@@ -1108,10 +1813,25 @@
 
     const addr = document.createElement('span');
     addr.className = 'cabinet-row__address';
-    addr.textContent = displayAddress(record);
+    fillAddress(addr, record);
+    bindAddressMapsTap(addr, record.propertyAddress);
 
     main.appendChild(name);
+    const contactText = contactLine(record);
+    if (contactText) {
+      const contact = document.createElement('span');
+      contact.className = 'cabinet-row__contact';
+      contact.textContent = contactText;
+      main.appendChild(contact);
+    }
     main.appendChild(addr);
+    // Visit schedule lives in main (not meta): phone CSS hides .cabinet-row__meta,
+    // and Tim needs the date/time reminder visible on the Visits list.
+    if (isVisitRecord(record)) {
+      const schedule = document.createElement('span');
+      fillVisitScheduleMeta(schedule, record);
+      main.appendChild(schedule);
+    }
     appendLocationStatus(main, customerFileLocationLabel('localWorking', record));
 
     const meta = document.createElement('span');
@@ -1119,13 +1839,26 @@
     const readiness = planReadiness(record);
     const planState = document.createElement('span');
     planState.className = 'cabinet-row__plan-state' + (readiness.hasPlan ? ' is-ready' : '');
-    planState.textContent = readiness.hasPlan
-      ? readiness.ready.length + (readiness.ready.length === 1 ? ' plan ready' : ' plans ready')
-      : 'Plan needed';
+    if (isVisitRecord(record)) {
+      planState.textContent = 'Initial Visit';
+      planState.classList.add('is-visit');
+    } else {
+      planState.textContent = readiness.hasPlan
+        ? readiness.ready.length + (readiness.ready.length === 1 ? ' plan ready' : ' plans ready')
+        : 'Plan needed';
+    }
     const updated = document.createElement('span');
-    updated.textContent = formatUpdated(record.updatedAt);
-    meta.appendChild(planState);
-    meta.appendChild(updated);
+    if (!isVisitRecord(record)) {
+      // The one date on a row is the day the floor survey was done (Tim,
+      // Dec 2, 2026: "the date that's being shown is the last time I touched
+      // it. That's not what I want... No other date."). Not when the file was
+      // last saved. A job with no survey date shows none.
+      updated.textContent = formatFieldWorkDate(floorSurveyDateOf(record));
+      meta.appendChild(planState);
+      meta.appendChild(updated);
+    } else {
+      meta.appendChild(planState);
+    }
 
     const chevron = document.createElement('span');
     chevron.className = 'cabinet-row__chevron';
@@ -1136,9 +1869,30 @@
     row.appendChild(meta);
     row.appendChild(chevron);
 
+    if (!canCheckIn) {
+      shell.appendChild(row);
+      return shell;
+    }
+
+    // Check In is a visible secondary button on the working row (findability,
+    // Tim authorized Nov 29 2026) — same pattern as File Cabinet Check Out.
+    // Open in TLS and Delete stay behind ••• on the integration branch.
+    const actions = document.createElement('div');
+    actions.className = 'cabinet-row__actions';
+    const checkInBtn = document.createElement('button');
+    checkInBtn.type = 'button';
+    checkInBtn.className = 'btn btn--secondary cabinet-checkout-btn cabinet-checkin-btn';
+    checkInBtn.textContent = 'Check In';
+    checkInBtn.setAttribute('aria-label', 'Check In ' + displayName(record));
+    checkInBtn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      requestCheckInCustomerFile(record);
+    });
+    actions.appendChild(checkInBtn);
+    row.appendChild(actions);
+
     const menu = document.createElement('div');
     menu.className = 'cabinet-row-menu';
-
     const menuToggle = document.createElement('button');
     menuToggle.type = 'button';
     menuToggle.className = 'cabinet-row-menu__toggle';
@@ -1153,38 +1907,50 @@
       menu.classList.toggle('is-open', !open);
     });
 
-    if (lockedLabel) {
-      shell.appendChild(row);
-      return shell;
-    }
+    const panel = document.createElement('div');
+    panel.className = 'cabinet-row-menu__panel';
 
-    const cabinetBacked = !!(window.ToolboxSync &&
-      typeof window.ToolboxSync.isCheckedOutFromCabinet === 'function' &&
-      window.ToolboxSync.isCheckedOutFromCabinet(record));
-
-    if (cabinetTrashPending(record)) {
-      shell.appendChild(row);
-      return shell;
-    }
-
-    // One action, on every local file. Tim, after a morning of pressing the
-    // wrong one of two: "it is definite that the only options we need are to
-    // check it out and to check it in. Period." Send to File Cabinet is gone;
-    // Check In covers the file that was never checked out as well, because
-    // filing it means the same thing either way -- put the work in the
-    // Cabinet, give up the lease, clear this device.
-    void cabinetBacked;
-    const checkInBtn = document.createElement('button');
-    checkInBtn.type = 'button';
-    checkInBtn.className = 'cabinet-row-menu__action';
-    checkInBtn.textContent = 'Check In';
-    checkInBtn.addEventListener('click', function (event) {
+    const openTlsBtn = document.createElement('button');
+    openTlsBtn.type = 'button';
+    openTlsBtn.className = 'cabinet-row-menu__action';
+    openTlsBtn.textContent = 'Open in TLS';
+    openTlsBtn.addEventListener('click', function (event) {
       event.stopPropagation();
       menu.classList.remove('is-open');
-      requestCheckInCustomerFile(record);
+      setFileSide(record.id, 'tls');
+      window.location.hash = '#/file/' + encodeURIComponent(record.id) + '/tls';
     });
+    panel.appendChild(openTlsBtn);
+
+    if (hasFieldCaptureCustomerData(record)) {
+      const note = document.createElement('p');
+      note.className = 'cabinet-row-menu__note';
+      note.textContent =
+        'This file can only be deleted from Explorer because it has customer data.';
+      panel.appendChild(note);
+    } else {
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'cabinet-row-menu__action cabinet-row-menu__action--danger';
+      deleteBtn.textContent = 'Delete';
+      deleteBtn.addEventListener('click', function (event) {
+        event.stopPropagation();
+        menu.classList.remove('is-open');
+        requestCustomerFileRemoval(record).then(function (result) {
+          if (!result) return;
+          cabinetNotice = result;
+          render();
+        }).catch(function (err) {
+          console.error('Could not remove Customer File:', err);
+          cabinetNotice = 'Could not remove that Customer File. Try again.';
+          render();
+        });
+      });
+      panel.appendChild(deleteBtn);
+    }
+
     menu.appendChild(menuToggle);
-    menu.appendChild(checkInBtn);
+    menu.appendChild(panel);
 
     shell.appendChild(row);
     shell.appendChild(menu);
@@ -1652,20 +2418,49 @@
     return canvases.length + ' levels · ' + withPlan.length + ' with plans';
   }
 
-  function renderFileHome(app, id) {
+  /** `art` is a full-tile picture (rounded, own background) that fills the tile; without it the TLS Foundations logo sits inside it. */
+  function tlsAppTileHtml(key, label, detail, art) {
+    return (
+      '<button type="button" class="cf-app-btn" data-tls-app="' + key + '" aria-label="' + label + '">' +
+      '  <span class="cf-app-btn__art' + (art ? ' cf-app-btn__art--full' : '') + '"><img src="' + (art || 'brand/tls-foundations.jpg') + '" alt="" loading="eager"></span>' +
+      '  <span class="cf-app-btn__copy">' +
+      '    <span class="cf-app-btn__name">' + label + '</span>' +
+      '    <span class="cf-app-btn__sub">' + detail + '</span>' +
+      '    <span class="cf-app-btn__state"></span>' +
+      '  </span>' +
+      '</button>'
+    );
+  }
+
+  function renderFileHome(app, id, side) {
     registerActiveFlush(null);
+    const tls = side === 'tls';
+    setFileSide(id, tls ? 'tls' : 'geo');
+    document.body.classList.toggle('tls-side', tls);
     app.innerHTML =
       '<div class="view-bar view-bar--file view-bar--cf-home">' +
       '  <button type="button" id="home-back" class="btn btn--ghost">‹ Cabinet</button>' +
+      '  <div class="cf-side-switch" role="group" aria-label="Company side">' +
+      '    <button type="button" class="cf-side-switch__btn' + (tls ? '' : ' is-active') + '" id="home-side-geo">Sandia Geo</button>' +
+      '    <button type="button" class="cf-side-switch__btn' + (tls ? ' is-active' : '') + '" id="home-side-tls">TLS</button>' +
+      '  </div>' +
       '  <span class="file-status" id="home-status"></span>' +
-      '  <button type="button" id="home-repair-top" class="btn btn--accent por-open-btn">Plan of Repair</button>' +
+      (tls
+        ? '  <button type="button" id="home-repair-top" class="btn btn--accent por-open-btn">Plan of Repair</button>'
+        : '  <button type="button" id="home-repair-top" class="btn btn--accent por-open-btn" hidden>Plan of Repair</button>') +
       '  <button type="button" id="home-edit-top" class="btn btn--quiet">Edit customer</button>' +
       '</div>' +
-      '<div class="cf-home" id="cf-home">' +
+      '<div class="cf-home' + (tls ? ' cf-home--tls' : '') + '" id="cf-home">' +
       '  <section class="cf-home__hero">' +
       '    <div class="cf-home__summary">' +
+      (tls ? '      <img class="cf-home__brandmark" src="brand/tls-foundations.jpg" alt="TLS Foundations">' : '') +
       '      <h1 class="cf-home__name" id="home-card-name"></h1>' +
       '      <p class="cf-home__address" id="home-card-address"></p>' +
+      '      <div class="cf-home__dir-row">' +
+      '        <button type="button" class="cf-directions" id="home-directions" hidden>Directions</button>' +
+      '        <button type="button" class="cf-directions-change" id="home-directions-pref" hidden>Change maps app</button>' +
+      '        <button type="button" class="cf-visit-notes-btn" id="home-visit-notes" hidden>Visit notes</button>' +
+      '      </div>' +
       '      <div class="cf-home__badges">' +
       '        <span class="status-badge" id="home-contact-badge">Customer details</span>' +
       '        <span class="status-badge" id="home-plan-badge">Checking plans…</span>' +
@@ -1682,19 +2477,28 @@
       '  </section>' +
       '  <div class="cf-home__section-head">' +
       '    <div>' +
-      '      <p class="eyebrow">Workspaces</p>' +
-      '      <h2>Choose where to work</h2>' +
+      '      <p class="eyebrow">' + (tls ? 'TLS workspaces' : 'Workspaces') + '</p>' +
+      '      <h2>' + (tls ? 'Plan of Repair' : 'Choose where to work') + '</h2>' +
       '    </div>' +
       '    <span class="cf-home__meta" id="home-card-meta"></span>' +
       '  </div>' +
       '  <div class="cf-home__apps" id="home-apps">' +
-      appTileHtml('distress') +
-      appTileHtml('floor') +
-      appTileHtml('diagnostics') +
-      appTileHtml('report') +
+      (tls
+        ? tlsAppTileHtml('repair', 'Plan of Repair', 'Flexible desktop drawing for preliminary repair sheets', 'brand/plan-of-repair.webp')
+        : (
+          appTileHtml('distress') +
+          appTileHtml('floor') +
+          appTileHtml('diagnostics') +
+          appTileHtml('report')
+        )) +
       '  </div>' +
-      '  <p class="cf-home__hint">Each workspace opens with this Customer File. They are independent—not required steps.</p>' +
+      '  <p class="cf-home__hint">' +
+      (tls
+        ? 'TLS tools use this Customer File. Initial Visit lives on the Toolbox home Visits list — not here.'
+        : 'Each workspace opens with this Customer File. They are independent—not required steps.') +
+      '</p>' +
       '  <div class="cf-home__file-actions">' +
+      '    <button type="button" id="home-share-files" class="btn btn--secondary">Share files</button>' +
       '    <button type="button" id="home-import" class="btn btn--secondary">Import standalone export</button>' +
       '    <button type="button" id="home-delete" class="btn btn--secondary cf-home__delete" hidden>Delete this Customer File</button>' +
       '  </div>' +
@@ -1711,9 +2515,14 @@
     const statusEl = app.querySelector('#home-status');
     const cardName = app.querySelector('#home-card-name');
     const cardAddress = app.querySelector('#home-card-address');
+    const directionsBtn = app.querySelector('#home-directions');
+    const directionsPrefBtn = app.querySelector('#home-directions-pref');
+    const visitNotesBtn = app.querySelector('#home-visit-notes');
     const cardMeta = app.querySelector('#home-card-meta');
     const contactBadge = app.querySelector('#home-contact-badge');
     const planBadge = app.querySelector('#home-plan-badge');
+    const sideGeoBtn = app.querySelector('#home-side-geo');
+    const sideTlsBtn = app.querySelector('#home-side-tls');
     let currentRecord = null;
     let homeLocked = false;
 
@@ -1748,6 +2557,36 @@
     backBtn.addEventListener('click', function () {
       window.location.hash = '#/';
     });
+    if (sideGeoBtn) {
+      sideGeoBtn.addEventListener('click', function () {
+        setFileSide(id, 'geo');
+        window.location.hash = '#/file/' + encodeURIComponent(id);
+      });
+    }
+    if (sideTlsBtn) {
+      sideTlsBtn.addEventListener('click', function () {
+        setFileSide(id, 'tls');
+        window.location.hash = '#/file/' + encodeURIComponent(id) + '/tls';
+      });
+    }
+    if (directionsBtn) {
+      directionsBtn.addEventListener('click', function () {
+        if (!currentRecord) return;
+        openPropertyDirections(currentRecord.propertyAddress);
+      });
+    }
+    if (directionsPrefBtn) {
+      directionsPrefBtn.addEventListener('click', function () {
+        changeMapsPreference();
+        if (currentRecord) openPropertyDirections(currentRecord.propertyAddress);
+      });
+    }
+    if (visitNotesBtn) {
+      visitNotesBtn.addEventListener('click', function () {
+        if (!currentRecord) return;
+        openVisitNotesReader(currentRecord);
+      });
+    }
     function editFile(section) {
       if (homeLocked) return;
       window.location.hash = '#/file/' + encodeURIComponent(id) + '/edit' + (section ? '/' + section : '');
@@ -1756,12 +2595,28 @@
       if (homeLocked) return;
       window.location.hash = '#/file/' + encodeURIComponent(id) + '/import';
     });
+    // Sandia Geo Drop Box: drop any files for this job (and its floor plans) and make a 14-day link.
+    const shareFilesBtn = app.querySelector('#home-share-files');
+    if (shareFilesBtn) {
+      shareFilesBtn.addEventListener('click', function () {
+        if (!currentRecord || !window.ToolboxDropBox) return;
+        window.ToolboxDropBox.open({
+          context: 'file',
+          record: currentRecord,
+          pages: [],
+          customerFileId: id,
+          residence: contactPerson(currentRecord),
+          address: (currentRecord.propertyAddress || '').trim().replace(/\s*\n+\s*/g, ', '),
+        });
+      });
+    }
     editTopBtn.addEventListener('click', function () { editFile('customer'); });
     if (repairTopBtn) {
       repairTopBtn.addEventListener('click', function () {
         if (homeLocked) return;
         if (!currentRecord) return;
-        if (!planReadiness(currentRecord).hasPlan) {
+        // TLS Plan of Repair works without a plan; Geo shortcut still nudges setup.
+        if (!tls && !planReadiness(currentRecord).hasPlan) {
           editFile('plans');
           return;
         }
@@ -1799,7 +2654,7 @@
       });
     }
     planCta.addEventListener('click', function () { editFile('plans'); });
-    app.querySelectorAll('.cf-app-btn').forEach(function (btn) {
+    app.querySelectorAll('.cf-app-btn[data-app]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (homeLocked) return;
         if (!currentRecord) return;
@@ -1811,6 +2666,18 @@
         window.location.hash = '#/file/' + encodeURIComponent(id) + '/' + appKey;
       });
     });
+    // Delegate: Initial Visit tile is injected after the record loads.
+    const homeApps = app.querySelector('#home-apps');
+    if (homeApps) {
+      homeApps.addEventListener('click', function (event) {
+        const btn = event.target.closest && event.target.closest('.cf-app-btn[data-tls-app]');
+        if (!btn || !homeApps.contains(btn)) return;
+        if (homeLocked) return;
+        const appKey = btn.getAttribute('data-tls-app');
+        if (!appKey) return;
+        window.location.hash = '#/file/' + encodeURIComponent(id) + '/' + appKey;
+      });
+    }
 
     statusEl.textContent = 'Loading…';
     window.ToolboxDB.getCustomerFile(id).then(function (existing) {
@@ -1844,18 +2711,43 @@
       const hasName = !!((record.firstName || '').trim() || (record.lastName || '').trim());
       const hasAddress = !!(record.propertyAddress || '').trim();
       cardName.textContent = displayName(record);
-      cardAddress.textContent = displayAddress(record);
+      fillAddress(cardAddress, record);
+      if (directionsBtn) {
+        directionsBtn.hidden = !hasAddress;
+        directionsBtn.disabled = !hasAddress;
+      }
+      if (directionsPrefBtn) {
+        directionsPrefBtn.hidden = !hasAddress;
+      }
+      if (visitNotesBtn) {
+        const notes = record.distress && record.distress.jobWalk &&
+          Array.isArray(record.distress.jobWalk.notes)
+          ? record.distress.jobWalk.notes
+          : [];
+        visitNotesBtn.hidden = !notes.length;
+        if (notes.length) {
+          visitNotesBtn.textContent = 'Visit notes (' + notes.length + ')';
+        }
+      }
       contactBadge.textContent = hasName && hasAddress ? 'Customer details ready' : 'Customer details started';
       contactBadge.classList.toggle('is-ready', hasName && hasAddress);
-      planBadge.textContent = readiness.hasPlan ? planSummaryText(record) : 'Floor plan required';
+      planBadge.textContent = readiness.hasPlan
+        ? planSummaryText(record)
+        : (tls ? 'No floor plan yet — Plan of Repair still works' : 'Floor plan required');
       planBadge.classList.toggle('is-ready', readiness.hasPlan);
-      planCallout.hidden = readiness.hasPlan;
+      // Geo field apps need a plan; TLS Plan of Repair does not.
+      planCallout.hidden = tls || readiness.hasPlan;
       cardMeta.textContent = record.updatedAt ? 'Updated ' + formatUpdated(record.updatedAt) : '';
-      app.querySelectorAll('.cf-app-btn').forEach(function (btn) {
+      app.querySelectorAll('.cf-app-btn[data-app]').forEach(function (btn) {
         const state = btn.querySelector('.cf-app-btn__state');
         btn.classList.toggle('is-locked', !readiness.hasPlan);
         // Ready tiles stay quiet; locked tiles still say why they need a plan.
         state.textContent = readiness.hasPlan ? '' : 'Add a floor plan first';
+      });
+      app.querySelectorAll('.cf-app-btn[data-tls-app]').forEach(function (btn) {
+        btn.classList.remove('is-locked');
+        const state = btn.querySelector('.cf-app-btn__state');
+        if (state) state.textContent = '';
       });
       if (window.ToolboxRecoveredPhotos && window.ToolboxRecoveredPhotos.hasAny(record)) {
         const actions = app.querySelector('.cf-home__file-actions');
@@ -2047,6 +2939,72 @@
     });
   }
 
+  // ---- Diagnostics home: a page of tools (Tim, Nov 20, 2026) -------------------
+  //
+  // Clicking Diagnostics opens tiles, one per technique, the way the Customer File opens tiles, so each tool
+  // gets a whole screen of its own instead of competing for room in one workspace. 3D and Epoch are live; the
+  // other two are named and marked as coming.
+
+  const DX_ART = {
+    '3d': '<svg viewBox="0 0 96 96" aria-hidden="true"><path d="M10 56 48 36 86 56 48 76z" fill="#fff" stroke="#0b1f33" stroke-width="3" stroke-linejoin="round"/><path d="M10 56 48 76 48 88 10 68z" fill="#0b1f33"/><path d="M48 76 86 56 86 68 48 88z" fill="#1f4f78"/><path d="M22 52c8-14 18-18 26-8s16 8 26-2" fill="none" stroke="#c14a2b" stroke-width="4" stroke-linecap="round"/><circle cx="48" cy="38" r="4" fill="#c14a2b"/></svg>',
+    'epoch': '<svg viewBox="0 0 96 96" aria-hidden="true"><ellipse cx="38" cy="48" rx="26" ry="20" fill="#cfe0f2" stroke="#1f4f78" stroke-width="3"/><ellipse cx="58" cy="48" rx="26" ry="20" fill="#f6d9cd" fill-opacity=".75" stroke="#c14a2b" stroke-width="3"/><path d="M30 80h36M60 74l7 6-7 6" fill="none" stroke="#0b1f33" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    'highlow': '<svg viewBox="0 0 96 96" aria-hidden="true"><path d="M48 14 66 40H30z" fill="#c14a2b"/><path d="M48 82 30 56h36z" fill="#1f4f78"/><path d="M14 48h68" stroke="#0b1f33" stroke-width="4" stroke-dasharray="7 6" stroke-linecap="round"/></svg>',
+    'tilt': '<svg viewBox="0 0 96 96" aria-hidden="true"><path d="M12 64 84 40" stroke="#0b1f33" stroke-width="5" stroke-linecap="round"/><path d="M12 64h72" stroke="#9aa5ad" stroke-width="3" stroke-dasharray="5 5"/><path d="M58 64a22 22 0 0 0-5-14" fill="none" stroke="#c14a2b" stroke-width="4" stroke-linecap="round"/><path d="M22 60c12 12 24 12 36 0s24-12 24-12" fill="none" stroke="#1f4f78" stroke-width="3" stroke-linecap="round"/></svg>',
+  };
+
+  const DX_TOOLS = [
+    { key: '3d', label: '3D', detail: 'See the floor as a surface', live: true },
+    { key: 'epoch', label: 'Epoch', detail: 'How the floor changed between surveys', live: true },
+    { key: 'highlow', label: 'Remove High/Low', detail: 'Take out the extremes and see what is left', live: false },
+    { key: 'tilt', label: 'Tilt & Deflection', detail: 'The lean and the sag across the floor', live: false },
+  ];
+
+  function renderDiagnosticsHome(app, id) {
+    registerActiveFlush(null);
+    document.body.classList.remove('floor-survey-open', 'diagnostics-open', 'distress-survey-open', 'report-builder-open');
+    app.classList.remove('canvas--floor-survey', 'canvas--distress-survey');
+    if (window.ToolboxFloorSurvey && typeof window.ToolboxFloorSurvey.unmount === 'function') {
+      window.ToolboxFloorSurvey.unmount();
+    }
+    const tiles = DX_TOOLS.map(function (tool) {
+      return (
+        '<button type="button" class="cf-app-btn cf-dx-tile' + (tool.live ? '' : ' is-soon') + '" data-dx-tool="' + tool.key + '"' +
+        (tool.live ? '' : ' aria-disabled="true"') + ' aria-label="' + tool.label + (tool.live ? '' : ' (coming)') + '">' +
+        '  <span class="cf-app-btn__art cf-dx-art">' + DX_ART[tool.key] + '</span>' +
+        '  <span class="cf-app-btn__copy">' +
+        '    <span class="cf-app-btn__name">' + tool.label + '</span>' +
+        '    <span class="cf-app-btn__sub">' + tool.detail + '</span>' +
+        '    <span class="cf-app-btn__state">' + (tool.live ? '' : 'Coming') + '</span>' +
+        '  </span>' +
+        '</button>'
+      );
+    }).join('');
+    app.innerHTML =
+      '<div class="view-bar view-bar--file">' +
+      '  <button type="button" id="dx-home-back" class="btn btn--ghost">‹ Customer File</button>' +
+      '  <div class="file-identity"><span class="file-identity__name">Diagnostics</span></div>' +
+      '  <span class="file-status"></span>' +
+      '</div>' +
+      '<div class="cf-home cf-dx-home">' +
+      '  <div class="cf-home__section-head">' +
+      '    <div><p class="eyebrow">Diagnostics</p><h2>Choose a tool</h2></div>' +
+      '  </div>' +
+      '  <div class="cf-home__apps" id="dx-apps">' + tiles + '</div>' +
+      '  <p class="cf-home__hint">Each tool opens on its own screen with this Customer File.</p>' +
+      '</div>';
+    app.querySelector('#dx-home-back').addEventListener('click', function () { goCustomerFileHome(id); });
+    app.querySelectorAll('[data-dx-tool]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const key = btn.getAttribute('data-dx-tool');
+        if (key === '3d') {
+          window.location.hash = '#/file/' + encodeURIComponent(id) + '/diagnostics/3d';
+        } else if (key === 'epoch') {
+          if (window.ToolboxSurveyCompare) window.ToolboxSurveyCompare.open();
+        }
+      });
+    });
+  }
+
   function renderDiagnostics(app, id) {
     registerActiveFlush(null);
     if (window.ToolboxDistress && typeof window.ToolboxDistress.unmount === 'function') {
@@ -2067,7 +3025,8 @@
       }
       document.body.classList.remove('floor-survey-open', 'diagnostics-open');
       app.classList.remove('canvas--floor-survey');
-      goCustomerFileHome(id);
+      // Back to the page of Diagnostics tools it was opened from.
+      window.location.hash = '#/file/' + encodeURIComponent(id) + '/diagnostics';
     }
 
     var returnToReport = reportReturnContext(id)
@@ -2222,7 +3181,8 @@
     app.innerHTML = '';
 
     function leave() {
-      window.location.hash = '#/file/' + encodeURIComponent(id);
+      setFileSide(id, 'tls');
+      window.location.hash = '#/file/' + encodeURIComponent(id) + '/tls';
     }
 
     if (!window.ToolboxPlanOfRepair || typeof window.ToolboxPlanOfRepair.mount !== 'function') {
@@ -2231,13 +3191,46 @@
         '<div class="cf-stub">' +
         '  <h2 class="cf-stub__title">Plan of Repair</h2>' +
         '  <p class="cf-stub__msg">Plan of Repair failed to load.</p>' +
-        '  <button type="button" id="por-fail-back" class="btn btn--accent">Back to Customer File</button>' +
+        '  <button type="button" id="por-fail-back" class="btn btn--accent">Back to TLS</button>' +
         '</div>';
       app.querySelector('#por-fail-back').addEventListener('click', leave);
       return;
     }
 
     window.ToolboxPlanOfRepair.mount(app, {
+      customerFileId: id,
+      onBack: leave,
+    });
+  }
+
+  function renderJobWalk(app, id) {
+    registerActiveFlush(null);
+    document.body.classList.remove(
+      'floor-survey-open', 'distress-survey-open', 'diagnostics-open',
+      'report-builder-open', 'plan-of-repair-open'
+    );
+    if (window.ToolboxJobWalk && typeof window.ToolboxJobWalk.unmount === 'function') {
+      window.ToolboxJobWalk.unmount();
+    }
+    app.innerHTML = '';
+
+    function leave() {
+      setFileSide(id, 'tls');
+      window.location.hash = '#/file/' + encodeURIComponent(id) + '/tls';
+    }
+
+    if (!window.ToolboxJobWalk || typeof window.ToolboxJobWalk.mount !== 'function') {
+      app.innerHTML =
+        '<div class="cf-stub">' +
+        '  <h2 class="cf-stub__title">Initial Visit</h2>' +
+        '  <p class="cf-stub__msg">Initial Visit isn’t ready on this phone yet. Open Toolbox once while you’re online, then come back offline.</p>' +
+        '  <button type="button" id="jw-fail-back" class="btn btn--accent">Back to TLS</button>' +
+        '</div>';
+      app.querySelector('#jw-fail-back').addEventListener('click', leave);
+      return;
+    }
+
+    window.ToolboxJobWalk.mount(app, {
       customerFileId: id,
       onBack: leave,
     });
@@ -2360,6 +3353,10 @@
       '  </nav>' +
       '  <div class="file-form-wrap">' +
       '    <section class="cf-editor-panel" data-edit-panel="customer">' +
+      '      <div class="cf-type-switch" role="group" aria-label="Customer type">' +
+      '        <button type="button" class="cf-type-switch__btn is-active" data-customer-type="personal" aria-pressed="true">Personal</button>' +
+      '        <button type="button" class="cf-type-switch__btn" data-customer-type="business" aria-pressed="false">Business</button>' +
+      '      </div>' +
       '      <div class="customer-form" id="customer-form">' +
       customerFields.map(fieldRowHtml).join('') +
       '      </div>' +
@@ -2424,6 +3421,9 @@
     let pendingPlansBump = false;
     let isNewFile = false;
     let plansApi = null;
+    // True once this editor has been left. A disposed editor never reads the form on
+    // screen and never saves: that form belongs to whatever view came next.
+    let disposed = false;
 
     const ADDRESS_MIN_CHARS = 3;
     const ADDRESS_DEBOUNCE_MS = 150;
@@ -2456,11 +3456,87 @@
       return app.querySelector('#field-' + fieldId);
     }
 
+    // ---- Personal | Business. One record, two views of the same fields: switching
+    // only changes which fields are shown and how they are labelled; nothing typed is
+    // ever cleared. A business contact is the existing first / last name, plus a title.
+    const typeButtons = app.querySelectorAll('[data-customer-type]');
+    const fieldHomes = {};
+    ['companyName', 'contactTitle'].forEach(function (fid) {
+      const row = app.querySelector('#field-' + fid) && app.querySelector('#field-' + fid).closest('.field');
+      if (row) fieldHomes[fid] = { row: row, parent: row.parentNode, next: row.nextSibling };
+    });
+    const PERSONAL_LABELS = {
+      firstName: 'First name', lastName: 'Last name', cellPhone: 'Cell phone', email: 'Email',
+    };
+    const BUSINESS_LABELS = {
+      firstName: 'Contact first name', lastName: 'Contact last name', cellPhone: 'Contact phone', email: 'Contact email',
+    };
+
+    function setFieldLabel(fid, text) {
+      const el = fieldEl(fid);
+      if (!el) return;
+      const row = el.closest('.field');
+      const label = row && row.querySelector('label');
+      if (label) label.textContent = text;
+      if (el.tagName === 'INPUT' && el.getAttribute('placeholder') !== null) el.setAttribute('placeholder', text);
+    }
+
+    function applyCustomerType(type) {
+      const biz = type === 'business';
+      typeButtons.forEach(function (btn) {
+        const on = btn.getAttribute('data-customer-type') === (biz ? 'business' : 'personal');
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+      const editor = app.querySelector('.cf-editor');
+      if (editor) editor.setAttribute('data-cf-type', biz ? 'business' : 'personal');
+      const customerForm = app.querySelector('#customer-form');
+      const company = fieldHomes.companyName;
+      const title = fieldHomes.contactTitle;
+      if (biz && customerForm) {
+        if (company) customerForm.insertBefore(company.row, customerForm.firstChild);
+        const lastRow = fieldEl('lastName') && fieldEl('lastName').closest('.field');
+        if (title && lastRow && lastRow.parentNode === customerForm) {
+          customerForm.insertBefore(title.row, lastRow.nextSibling);
+        }
+        if (title) title.row.hidden = false;
+      } else {
+        if (company && company.parent) company.parent.insertBefore(company.row, company.next && company.next.parentNode === company.parent ? company.next : null);
+        if (title && title.parent) {
+          title.parent.insertBefore(title.row, title.next && title.next.parentNode === title.parent ? title.next : null);
+          title.row.hidden = true;
+        }
+      }
+      const labels = biz ? BUSINESS_LABELS : PERSONAL_LABELS;
+      Object.keys(labels).forEach(function (fid) { setFieldLabel(fid, labels[fid]); });
+      // A business has no home phone or spouse: hidden, never cleared.
+      ['homePhone', 'spouseName', 'spouseCellPhone', 'spouseHomePhone', 'spouseEmail'].forEach(function (fid) {
+        const el = fieldEl(fid);
+        const row = el && el.closest('.field');
+        if (row) row.hidden = biz;
+      });
+    }
+
+    typeButtons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!record) return;
+        const next = btn.getAttribute('data-customer-type') === 'business' ? 'business' : 'personal';
+        const current = record.customerType === 'business' ? 'business' : 'personal';
+        if (next === current) return;
+        record.customerType = next === 'business' ? 'business' : '';
+        applyCustomerType(next);
+        pendingCustomerBump = true;
+        scheduleSave();
+        updateIdentityBar();
+      });
+    });
+
     function populateForm(rec) {
       FIELD_DEFS.primary.concat(FIELD_DEFS.additional).forEach(function (f) {
         const el = fieldEl(f.id);
         if (el) el.value = rec[f.id] || '';
       });
+      applyCustomerType(rec.customerType === 'business' ? 'business' : 'personal');
       sameAddressCheckbox.checked = !!rec.mailingSameAsProperty;
       mailingTextarea.value = rec.mailingAddress || '';
       updateMailingVisibility();
@@ -2659,6 +3735,16 @@
       );
     });
 
+    function hasIdentity() {
+      const typed = ['firstName', 'lastName', 'companyName', 'propertyAddress'].some(function (fid) {
+        const el = fieldEl(fid);
+        return !!(el && (el.value || '').trim());
+      });
+      if (typed) return true;
+      const canvases = (record && record.planSetup && record.planSetup.canvases) || [];
+      return canvases.some(function (c) { return c && c.plan && c.plan.id; });
+    }
+
     function updateIdentityBar() {
       identityName.textContent = displayName(record);
       identityAddress.textContent = displayAddress(record);
@@ -2704,6 +3790,7 @@
     }
 
     function scheduleSave() {
+      if (disposed) return;
       noteEdit();
       setStatus('Unsaved changes…');
       refreshEditorProgress();
@@ -2714,6 +3801,7 @@
     }
 
     function flushSave(opts) {
+      if (disposed) return Promise.resolve();
       if (saveTimer) {
         clearTimeout(saveTimer);
         saveTimer = null;
@@ -2721,6 +3809,13 @@
       if (!dirty || !record) return Promise.resolve();
       if (plansApi) plansApi.commitPending();
       collectFormIntoRecord();
+      // A brand-new file is not saved (and so not synced) until it has something that
+      // names the job: a name, a company, an address, or a floor plan. Opening New
+      // Customer File and walking away leaves nothing behind. (Tim, Nov 13, 2026.)
+      if (isNewFile && !hasIdentity()) {
+        setStatus('Not saved yet — add a name, company or address');
+        return Promise.resolve();
+      }
       // Taken AFTER the form is read, because reading it is this save's
       // snapshot: an edit made before here is in the record, one made after
       // is not.
@@ -2783,7 +3878,8 @@
       idle.then(function () {
         return flushSave();
       }).then(function () {
-        window.location.hash = '#/file/' + encodeURIComponent(id);
+        // A new file that never got a name, company, address or plan was never created.
+        window.location.hash = isNewFile ? '#/' : '#/file/' + encodeURIComponent(id);
       }).catch(function () {});
     }
 
@@ -2814,14 +3910,29 @@
       pendingCustomerBump = true;
       syncMailingIfSame();
     });
-    app.addEventListener('input', function (e) {
-      if (e.target && e.target.id && e.target.id.indexOf('field-') === 0) {
-        pendingCustomerBump = true;
-        scheduleSave();
-      }
-    });
+    function onFieldInput(e) {
+      if (disposed) return;
+      // Only this editor's own form: a field of some other screen is not ours.
+      if (!e.target || !e.target.id || e.target.id.indexOf('field-') !== 0) return;
+      if (!formRoot || !formRoot.contains(e.target)) return;
+      pendingCustomerBump = true;
+      scheduleSave();
+    }
+    const formRoot = app.querySelector('.cf-editor');
+    app.addEventListener('input', onFieldInput);
 
     registerActiveFlush(flushSave);
+    registerViewCleanup(function () {
+      // Anything typed and not yet saved goes out first. flushSave reads the form
+      // synchronously, while it is still on screen, before the next view replaces it.
+      if (dirty && record && !disposed) {
+        flushSave().catch(function () {});
+      }
+      disposed = true;
+      if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+      app.removeEventListener('input', onFieldInput);
+      if (activeFileFlush === flushSave) activeFileFlush = null;
+    });
 
     plansApi = window.ToolboxPlanSetup.mountPlansPanel(plansPanel, {
       getRecord: function () { return record; },
@@ -2866,9 +3977,10 @@
       backBtn.textContent = isNewFile ? '‹ Cabinet' : '‹ Customer File';
       return plansApi.syncFromRecord().then(function () {
         refreshEditorProgress();
-        if (!existing) noteEdit();
         if (dirty) return flushSave();
-        setStatus('Saved ' + formatUpdated(record.updatedAt));
+        setStatus(isNewFile
+          ? 'Not saved yet — add a name, company or address'
+          : 'Saved ' + formatUpdated(record.updatedAt));
       });
     }).catch(function (err) {
       console.error('Failed to load Customer File:', err);
@@ -3195,6 +4307,27 @@
   // into this device's lock map before anything is drawn, so a deep link
   // straight into a survey is answered correctly the first time.
   window.addEventListener('DOMContentLoaded', function () {
+    // Shared shell: keep #app-view / document from resting at a non-zero
+    // scrollLeft. On iPhone, a ~16px sideways offset clipped File Explorer
+    // headers and Open actions on the left while the right gutter still
+    // looked normal. Nested panes (maps, strips) scroll themselves.
+    (function lockHorizontalShellScroll() {
+      const canvas = document.getElementById('app-view');
+      function snap() {
+        if (canvas && canvas.scrollLeft) canvas.scrollLeft = 0;
+        if (document.documentElement.scrollLeft) document.documentElement.scrollLeft = 0;
+        if (document.body.scrollLeft) document.body.scrollLeft = 0;
+      }
+      if (canvas) canvas.addEventListener('scroll', snap, { passive: true });
+      window.addEventListener('scroll', snap, { passive: true });
+      window.addEventListener('resize', snap);
+      if (window.visualViewport) {
+        window.visualViewport.addEventListener('scroll', snap, { passive: true });
+        window.visualViewport.addEventListener('resize', snap);
+      }
+      snap();
+    })();
+
     const sync = window.ToolboxSync;
     if (!sync) {
       render();
@@ -3218,11 +4351,16 @@
     confirmAction: confirmAction,
     registerActiveFlush: registerActiveFlush,
     blankCustomerFile: blankCustomerFile,
+    blankInitialVisit: blankInitialVisit,
+    isVisitRecord: isVisitRecord,
     hasInvestigationData: hasInvestigationData,
+    hasFieldCaptureCustomerData: hasFieldCaptureCustomerData,
     isEmptyCustomerFileStub: isEmptyCustomerFileStub,
     customerFileLocationLabel: customerFileLocationLabel,
     customerIdentity: {
       displayName: displayName,
+      isBusiness: isBusinessRecord,
+      contactLine: contactLine,
       displayAddress: displayAddress,
       formatUpdated: formatUpdated,
     },

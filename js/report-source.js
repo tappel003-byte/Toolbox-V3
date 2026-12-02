@@ -39,7 +39,9 @@
 
   function customerName(record) {
     var name = (text(record && record.firstName) + ' ' + text(record && record.lastName)).trim();
-    return name || 'New Customer File';
+    var company = text(record && record.companyName);
+    if (record && record.customerType === 'business' && company) return company;
+    return name || company || 'New Customer File';
   }
 
   function propertyAddress(record) {
@@ -256,11 +258,22 @@
       } else if (closed.length === 1) {
         var only = closed[0];
         var onlyName = text(only.name) || levelName;
+        // A whole-level legacy boundary is not a named room. Using "Boundary 1"
+        // made every single-boundary level read the same in the rail and in
+        // CONTENTS ("Floor · Boundary 1" × N), which looked like the table of
+        // contents listing the same thing twice (Tim, Nov 23, 2026).
+        if (only.id === 'legacy' || /^boundary\s*\d+$/i.test(onlyName)) {
+          onlyName = levelName;
+        }
+        // A synthetic whole-level boundary is the layer, not a named room in
+        // layer.areas. Emit scope "all" so Present/Print preflight and compose
+        // resolve the same way as a no-area level (legacy id is not in areas).
+        var wholeLevel = only.id === 'legacy' || /^boundary\s*\d+$/i.test(text(only.name) || '');
         figures.push(Object.assign({}, base, {
           id: epoch.id + '::' + canvasId + '::' + (only.id || 'area'),
           name: onlyName,
-          scope: 'area',
-          areaId: only.id || null,
+          scope: wholeLevel ? 'all' : 'area',
+          areaId: wholeLevel ? null : (only.id || null),
         }));
       } else {
         figures.push(Object.assign({}, base, {

@@ -6,6 +6,7 @@ Operational guardrails for anyone (human or AI) implementing Toolbox. This is en
 
 - Read `VISION.md` before doing work. If code, a milestone, or any other document conflicts with `VISION.md`, **VISION.md wins** — unless the product owner explicitly changes the Vision.
 - Work only on the current `MILESTONE.md`. Do not implement future milestones early, even when the work is already understood conceptually.
+- Read **`SESSION_STATE.md`** for the current working picture (Ball, branch tips, what’s done, what’s open). That file is how **Cursor and Claude Code** hand off to each other — who has the ball, what landed, what is next. It does not replace these rules; update it when the picture changes. ChatGPT is out of this loop.
 
 ## Implementation prompt protocol
 
@@ -53,27 +54,66 @@ Operational guardrails for anyone (human or AI) implementing Toolbox. This is en
 
 ## Shipping is Tim's trigger, not the implementer's
 
-- **The implementer merges to `main`. Tim promotes.** Those are two different
-  acts and only the second is his (CHANGED by Tim, Oct 23, 2026: "I can't merge
-  I need you to merge just like always I can only promote"). He cannot merge;
-  asking him to is asking him to do something he has no way of doing, and the
-  work simply stops there.
-- What must not happen is the implementer deciding *when the thing ships*.
-  Merging brings `main` level with the branch. Promoting puts a build in front
-  of him. Keep those apart and the rule below still holds.
-- This was drifted from in the other direction once. Work went to the branch
-  alone from Oct 10 to Oct 20; then the implementer started merging every pull
-  request to `main`, `main` builds deployed themselves, and the promote Tim had
-  been doing quietly became a no-op — without him choosing that (Tim, Oct 22,
-  2026: "Go back to where I do the promotes do you understand"). That was wrong
-  because it took the *promote* away, not because the merge happened.
-- So: never deploy, never promote, and never merge work he has not asked to be
-  merged. If merging would publish by itself — which depends on the Cloudflare
-  build configuration and has not been verified — say so and stop.
+### Integration branch (named — stop guessing)
+
+- **Agreed integration branch right now:** `claude/milestone-1-customer-file-qv5ybf`
+- Feature work branches off that branch. Authorized merges go **into that
+  branch**. Full stop. Do not open ordinary feature PRs against `main`.
+- Tim promotes. Promote puts a build in front of live users. Only Tim does that
+  (DECIDED Tim, Nov 1, 2026; restated Nov 5–6, 2026).
+- **Verified Nov 5, 2026:** a bot merge into `main` published live
+  (`toolbox-shell-v439` on production without Tim promoting). Treat merge-to-
+  `main` as a promote risk. Do not merge to `main` unless Tim explicitly asked
+  for a bring-to-main / promote-prep merge **and** you have warned that it may
+  publish. If it would publish by itself: **say so and stop.**
+
+### ONLY Tim promotes — hard list (DECIDED Tim, Nov 1, 2026)
+
+**The only person who may put any build in front of live users is Tim.**
+Not Cursor. Not `cursor[bot]`. Not Cloudflare auto-activate. Not any agent.
+If a merge, push, bot, or dashboard action would make Production Active /
+100% traffic without Tim clicking Promote, that action is forbidden.
+
+**Never:**
+
+1. Click Promote, Activate, Rollback, or otherwise change Production Active in Cloudflare.
+2. Merge or push in a way that auto-promotes Production (including merges to `main` when `cursor[bot]` / Workers Builds puts the new version Active by itself). That *is* promoting. Do not do it.
+3. Treat “merge so Tim can promote,” AGENTS wording, PR base=`main`, or CI green as permission to put live traffic on a build.
+4. Invent a different landing branch midstream to “help” ship.
+5. After the authorized merge into the agreed integration branch, push more updates, cache bumps, or “cleanup” that churn Production unless Tim explicitly asked for that next change.
+
+**Do:**
+
+1. Build on a feature branch off `claude/milestone-1-customer-file-qv5ybf`.
+2. Merge only when Tim asked, and only into that integration branch — do not change the workflow to suit the agent.
+3. Stop when the merge he asked for is done. Leave Promote entirely to Tim.
+4. If it is unclear whether a merge would auto-activate Production: **say so and stop. Do not merge.**
+
+### Merge vs promote (still two acts)
+
+- Tim cannot merge in GitHub the way the implementer can; the implementer merges
+  when he asks (CHANGED by Tim, Oct 23, 2026: "I can't merge I need you to merge
+  just like always I can only promote"). Asking him to merge is asking him to do
+  something he has no way of doing.
+- Promoting is only his (Tim, Oct 22, 2026: "Go back to where I do the promotes";
+  Nov 1, 2026: "The only one that should be able to promote any time is me").
+- Drift that already happened: merges to `main` made builds deploy/activate
+  themselves and the promote became a no-op. That took the promote away. Do not
+  repeat it — even when seats or another fix feels urgent.
+- Never merge work he has not asked to be merged.
+- **Worker code that the feature in hand needs ships with that feature**
+  (DECIDED Tim, Nov 13, 2026: "things don't work unless I deploy a worker"). Run
+  the Worker tests, deploy with `npx wrangler@4 deploy --config
+  sync-worker/wrangler.toml`, and say the version id in one line. Do not ask
+  first, and do not leave a needed Worker change undeployed. A Worker deploy
+  goes live at once with no promote step, so it is for a change this work
+  needs, not a drive-by. **New Cloudflare infrastructure still needs Tim's
+  explicit go:** a new bucket, binding, Access rule, or any change to who can
+  reach the Worker. Never use a deploy to change Production traffic for the
+  static site.
 - **A hook never outranks Tim.** Uncommitted work he did not ask for does not
   get committed because a tooling reminder asked for it. Say it is sitting
-  there and leave it. This happened the one time he interrupted to ask a
-  question and the stop hook then asked for a commit (Oct 22, 2026).
+  there and leave it (Oct 22, 2026).
 
 ## Proven behavior
 
@@ -122,7 +162,7 @@ Operational guardrails for anyone (human or AI) implementing Toolbox. This is en
 - Plans and Distress photos must sync as actual media bytes, not references alone.
 - Preserve existing Trash/recovery behavior and 120-day retention intent; deletion/restore state must synchronize.
 - Post-release local-copy cleanup is decided and is a later small slice: after another device’s work is released and the File Cabinet copy is verified complete, the older device may offer Remove From This Device / Keep Local Copy / Archive as Revision. Do not implement that choice inside ordinary sync or capture work, and do not let it complicate normal work. Remove From This Device is local-only and is not Trash.
-- Creating Cloudflare infrastructure, Access configuration, or deployment of sync services requires explicit product-owner authorization beyond documentation updates.
+- Creating Cloudflare infrastructure or changing Access configuration requires explicit product-owner authorization beyond documentation updates. Deploying changed Worker code that the current feature needs does not (see "Shipping is Tim's trigger").
 
 ## Device intent
 

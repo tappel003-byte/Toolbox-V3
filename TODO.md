@@ -12,6 +12,51 @@ so.
 
 ---
 
+## Open inventory, Nov 27, 2026
+
+Tim, Nov 27, 2026: "look back for the last few weeks... tell me if there's anything that is undone."
+Written from this file and from the working record of the last few weeks. Each line is a reminder, not an
+approval to build.
+
+**Asked for, not finished**
+
+- ~~**Haddow Figure 1.**~~ Confirmed by Tim, Dec 2, 2026 (root cause: a named boundary can carry the id `legacy`,
+  fixed Dec 1, `DECISIONS.md`).
+- **Compare two surveys inside Toolbox.** The PDF back door is built (Customer Files, Compare surveys). A native
+  compare of two epochs inside a Customer File is not: still open where the second survey comes from.
+- **Read the numbers off PGG PDFs** (OCR reader). Not built; no go given.
+- **3D contour colours.** The 3D view draws contour lines in fixed near-black; there is no colour control.
+- **Diagnostics tiles.** Remove High/Low and Tilt & Deflection are placeholders marked "coming".
+- **3D slices and orthographic views.** Not built.
+- ~~**Distress field checkpoint.**~~ Built (deliberate Save writes one replace-in-place `dsrec_*` snapshot).
+- **Initial Visit video.** How a visit's video becomes part of a Customer File is not decided.
+- **Cabinet close-out (D-001).** On hold.
+
+**TLS Foundations website (TLS-Foundation repo, not Toolbox)**
+
+- Branch `claude/what-to-do-watching` (waiting-and-watching section, the survey-step closing line, and the removal of
+  the fear line beneath it) is built and pushed, not merged into the deploy branch `claude/transcript-review-uu7irt`.
+- The Ruidoso/Cloudcroft and Alamogordo city pages are parked below.
+- Send Us Photos says "usually the same day" in one place and "within 24 hours" in another.
+
+**Built, not yet confirmed by Tim**
+
+- Nothing. Tim, Dec 2, 2026: "everything that's built and not been confirmed has been confirmed." That closes the
+  Nov 27 list (3D pivot and Reset, Rooms screen under pinch-zoom, Distress sheet shadow, Pictures captions, floor
+  sheet source) and everything from Dec 1–2 (close-out sheet, boundary-named titles, cover survey date, zoomed pan,
+  label seat, contour stair-step, Cabinet and Customer Files rows, Check In video refusal).
+
+**Known problems**
+
+- Nothing stops a shell change shipping without a `CACHE_NAME` bump in `sw.js`. It happened once (v515, Nov 25) and
+  Refresh never turned red. A test that fails when a file in `STATIC_SHELL` changes without a bump would close it.
+- `tests/report-floor-chrome-move.mjs` and `tests/report-floor-flex-compose.mjs` fail on the integration branch
+  without any recent change (per-view legends and pills on multi-view sheets). `tests/report-builder-pictures.mjs`
+  times out at its "add a third photo" step.
+- The earlier "keeps going red" update loop cleared on its own and was never diagnosed.
+
+---
+
 ## Waiting on a word from Tim
 
 These are each a one-line answer, after which the work is small.
@@ -37,8 +82,7 @@ is open is Tim's acceptance of each one on a real job.
   continuation sheets, a DRAFT stamp. Waiting on Tim's acceptance.
 - ~~The chevrons in the contents~~ — gone by decision
   (`tests/report-cover-contents.mjs`). The empty dashed site-overview box never
-  prints; whether it shows on Tim's own cover is the open question in
-  `REPORT-BUILDER-PLAN.md` §1.
+  prints; whether it shows on Tim's own cover is still Tim's call.
 - ~~Bringing the colour scale, the H/L/Δ pill and the High/Low markers back
   onto an imported Floor Survey slide.~~ All three are back. The scale and the
   pill are pieces on the page; the markers are drawn with the drawing, at the
@@ -61,7 +105,22 @@ to use it."
   not coming back.)
 - **Dot and text size**, behind the Data panel's collapse arrow.
 - **Stats pill size**, behind the sliders icon in Topo.
-- **Send to File Cabinet and Check In**, inside the three-dot menu.
+- ~~**Send to File Cabinet and Check In**, inside the three-dot menu.~~ Check In is a visible row action on Customer Files (same pattern as Check Out).
+
+## Initial Visit — shipped (branch `cursor/initial-visit-2ac5`)
+
+Built Nov 11, 2026 (authorized Tim: "do the thing we added to the to-do list
+today"). Job Walk UI is Initial Visit; `+ Initial Visit` on Customer Files;
+same CF container with `status: 'visit'`; Visits lists on device / Cabinet /
+Explorer; Make Customer File moves the same id; offline shell mirrors `/`
+(`toolbox-shell-v461`). Tests: `tests/initial-visit.mjs`.
+
+**Still open (not this slice).**
+
+- Video after a visit becomes a Customer File: Distress has no video; either
+  Distress gains video or the visit card stays open for clips. Not decided.
+- Follow-up date as a reminder / calendar — separate decision if it comes up.
+
 
 ## The File Explorer list
 
@@ -107,12 +166,11 @@ none of it is approved to build.
   inside it before you walk in, and Open on a record leads with that sentence
   with the raw text behind one closed Technical details line. Download still
   hands over the real file. Tim: "who in the world is this helpful?"
-- **A picture of the survey, before a PDF of it.** Tim: "I wonder if we just
-  for this initially we just take screenshots of the floor level survey, of
-  the distress survey." A picture of the drawing is readable by anyone, costs
-  almost nothing, and can be replaced by a proper PDF later without changing
-  where it lives. Floor Survey already makes a recovery PDF; Report Builder
-  already prints one; Distress has nothing today.
+- ~~**A picture of the survey, before a PDF of it.**~~ Built for Distress in
+  the Explorer recovery copy: one plan-with-numbered-pins PNG per level when
+  the copy is taken (Floor already had its recovery PDF). A finished Distress
+  PDF is still not produced and can replace the picture later without changing
+  where it lives.
 - **What a filed job shows, and what it hides.** Tim: "when the report is
   completed that is a source of truth... I don't want all of that code, that
   doesn't mean anything to me -- it might just be, down the road, if I still
@@ -124,14 +182,11 @@ none of it is approved to build.
   details, with Download still handing them over. One distinction to hold on
   to: the report is the source of truth for what was *concluded*, the
   readings for what was *measured*, and a dispute years later wants both.
-- **Distress gets the same pair as Floor Survey.** The picture map -- the plan
-  with its numbered pins -- and the pins as a readable file: pin number,
-  level, room, the note, and which photographs belong to it. That is what
-  makes "find the half-inch cracks" work, and it is the same material the
-  report's Picture/Damage Locations page already carries.
-- **The Cabinet index and the Trash record are not documents.** They sit in the
-  list today as if they were things to open. They belong behind Technical
-  details with the keys and the ids.
+- ~~**Distress gets the same pair as Floor Survey.**~~ Built: pin list CSV
+  already in the recovery copy; plan-with-numbered-pins picture per level now
+  lands in `Distress Survey/` beside it. A finished Distress PDF remains later.
+- ~~**The Cabinet index and the Trash record are not documents.**~~ Built: they
+  stay behind Technical details with the keys and the ids; Open is not offered.
 - ~~**The readings CSV.**~~ Built Oct 28, in the job copy: a row per reading
   with the level, the point, its plan position, the raw reading, the
   correction applied and the corrected elevation. The corrected column comes
@@ -252,9 +307,10 @@ completed." Things land here until Report Builder is finished.
 
 ## Open elsewhere
 
-- **The Distress field checkpoint.** Floor Survey has one — its recovery PDF.
-  Distress follows the same principle and has nothing built. Deliberately
-  outside the sync foundation; still outstanding.
+- ~~**The Distress field checkpoint.**~~ Built: deliberate Save in integrated
+  Distress writes one replace-in-place recovery snapshot (`dsrec_*`), same
+  ordering as Floor’s recovery PDF. Capture flow unchanged. A person-facing
+  Distress survey picture/PDF for Explorer remains a separate slice.
 - ~~**Take Over**~~ — built Oct 22, in File Explorer. The post-release
   **Remove From This Device / Keep Local Copy / Archive as Revision** choice is
   still parked on purpose by `MILESTONE.md`.
@@ -266,6 +322,74 @@ completed." Things land here until Report Builder is finished.
   one device, work, check in, and confirm the other device sees the work and
   gives up its copy. Tim, Oct 18, on the old wording: "that's not all very
   true, is it -- what do you think I got screenshots from yesterday?"
+
+## TLS Foundations website: two city pages (not Toolbox work)
+
+Tim, Nov 21, 2026: "put this on the to-do list word for word... I don't wanna
+build it right now." This is work for the separate **TLS-Foundation** repo (the
+Astro site), not for Toolbox, and it is not being done. The brief below is kept
+exactly as he gave it.
+
+```text
+Create two new city pages for TLS Foundations in the existing TLS-Foundation repo.
+
+1. Foundation Repair in Ruidoso & Cloudcroft, NM — suggested route /ruidoso-cloudcroft-nm
+2. Foundation Repair in Alamogordo, NM — suggested route /alamogordo-nm
+
+Check the current working branch and repo conventions first. Use the existing Astro city-page structure, components, and design tokens. Farmington is the reference for giving multiple towns meaningful space on one page. Gallup and Las Cruces are references for how local geology can shape the layout and story. Make these two pages recognizable as TLS pages while giving each a layout that fits its subject.
+
+Write for homeowners who are seeing cracks, uneven floors, or sticking doors and want to know what TLS would look at. Use plain language, explain technical terms when they matter, and keep the owner-operated, call-first tone. Give people a reason to call or text and explain that an owner will get back to them. Avoid urgency and free-inspection sales copy.
+
+PAGE 1 — RUIDOSO & CLOUDCROFT
+
+1. Hero — Foundation Repair in Ruidoso & Cloudcroft
+   Open with the question that ties the page together: What is each part of the house sitting on? Make clear that conditions can change across a hillside, across a valley, or even beneath one house. Give readers jump links to both towns.
+
+2. Ruidoso — Hillside lots and valley deposits
+   - Describe a hillside building pad where part of the slope was cut away and part was built up with fill. Explain why TLS would look at what supports the uphill and downhill sides of the house.
+   - Give valley-floor and terrace properties their own treatment. Explain that the geologic mapping shows stream deposits and valley fill, with materials that can vary over short distances.
+   - Use a homeowner example: a floor slopes toward the downhill side, and cracks appeared after a drainage change. Explain what TLS would ask about the grading, drainage, and timing before drawing a conclusion. Label the example as illustrative unless the repo contains a documented local job that supports it.
+
+3. Cloudcroft — Shallow limestone and variable footing support
+   - Explain why shallow limestone matters, especially where part of a house may bear on rock and another part on soil or fill.
+   - Include the mapped valley-floor deposits and downslope material where relevant. Give homeowners a way to understand why “there’s rock up here” still leaves an open question about their own footings.
+   - Describe what TLS would look for around an addition, a change in grade, or a transition between exposed rock and soil.
+
+4. What TLS checks before recommending repair
+   Connect the homeowner’s timeline, drainage and grading, the pattern of movement, and what the foundation appears to bear on. Link to the Symptom Guide, Soil Roadmap or Southern New Mexico soil guide, and relevant repair information where the links answer a real question.
+
+5. Down the hill to Alamogordo
+   Add a short section near the end about the drive from Cloudcroft toward Alamogordo on US 82. Use the transition from mountain rock and slopes to basin deposits to explain why the evaluation changes. Link to the Alamogordo page, then close with the owner call-or-text invitation.
+
+PAGE 2 — ALAMOGORDO
+
+1. Hero — Foundation Repair in Alamogordo
+   Lead with the mountain-front-to-basin transition. Use a simple cross-section if it helps readers picture coarser fan deposits near the mountains and finer deposits farther into the basin. Label it as a conceptual illustration.
+
+2. Where the house sits — Mountain front, fans, and basin
+   Explain in homeowner terms how ground conditions can change as you move away from the Sacramento Mountains. Use La Luz and Tularosa as nearby service-area references where they fit. Keep the page centered on Alamogordo.
+
+3. What gypsum and sulfates can do
+   - Explain that where gypsum-bearing material is present, water can dissolve it and reduce support beneath a foundation.
+   - Explain separately that sulfates in soil or groundwater can attack concrete under certain conditions. Describe this as deterioration of the concrete itself.
+   - Keep both explanations conditional. White Sands is a recognizable regional reference. The presence of gypsum at a particular home or its role in observed damage needs site evidence.
+
+4. What changed around the house?
+   Use examples such as a plumbing leak, new irrigation, or runoff suddenly directed toward the slab. Explain why the timeline matters and what TLS would look at to distinguish ground movement from concrete deterioration. Use one sourced local case if available, or label the example as illustrative.
+
+5. Up the hill to Cloudcroft
+   Add a reciprocal link to the Ruidoso and Cloudcroft page. Connect the Alamogordo page to the Tularosa Basin section of the Southern New Mexico soil guide and close with the same owner call-or-text invitation.
+
+SOURCES AND SITE INTEGRATION
+
+- Start with the existing TLS Southern New Mexico soil guide at https://www.tlsfoundations.com/southern-new-mexico/.
+- Verify Ruidoso and Cloudcroft geology against the New Mexico Bureau of Geology and Mineral Resources mapping. Starting points:
+  https://geoinfo.nmt.edu/publications/maps/geologic/ofgm/details.cfml?volume=93
+  https://geoinfo.nmt.edu/publications/maps/geologic/ofgm/details.cfml?volume=135
+- Verify Alamogordo-area claims about fan and basin deposits, gypsum, and sulfates against authoritative local sources. Keep regional mapping at regional scale. Support any statements about TLS field experience with documented firsthand work.
+- Add both routes to the existing city navigation and follow repo conventions for titles, descriptions, canonicals, and sitemap inclusion. Add contextual links from the relevant parts of the Southern New Mexico guide.
+- Check the two pages on mobile, run the site build, and verify the navigation and reciprocal links. Report the final routes and summarize the sources used for each page.
+```
 
 ## Known, and not a defect
 
@@ -301,11 +425,10 @@ completed." Things land here until Report Builder is finished.
 
 ## Report Builder — flexible survey views on a sheet
 
-**Design target recorded with Tim, Oct 25, 2026. Implementation is not authorized by this entry.**
-Keep this entry with the [read-only code audit](REPORT-BUILDER-VIEWS-WORKFLOW-AUDIT.md).
-That audit inspected `b6aea91f151adf3e187f532afbfaa0e6415329eb`; it read code/test
-sources and did not run tests. The audit describes the existing implementation;
-this entry preserves the intended experience. Do not confuse the two.
+**Design target recorded with Tim, Oct 25, 2026.** Flexible compose landed (#133);
+Tim's acceptance on a real job remains. The old read-only workflow audit file
+was removed in the Nov 9 docs cleanup — durable outcomes live in `DECISIONS.md`
+and the code.
 
 ### What it should look and feel like
 
@@ -389,13 +512,12 @@ selection, a shared report camera, whole-page duplication, shared placement
 and a per-slide placement exception, and a still-composition print path.
 These are reusable capabilities, not proof that arbitrary compose is built.
 
-Completed: merged in #133 (flexible compose finish; `docs/AI-REVIEW-LOG.md`
-CURSOR handoff after GPT-029 / PR #132). Verified by
+Completed: merged in #133 (flexible compose finish). Verified by
 `report-floor-flex-compose`, `report-floor-slide-own-layout` and
-`report-floor-flex-finish-acceptance`. Oct 29 (CLAUDE-017) fixed three things
-behind it: a one-view sheet drew the colour scale twice, the drawing could not
-be sent behind the scale, and High/Low were missing from Present and the PDF.
-Tim's acceptance on a real job is what remains. The checklist as it stood:
+`report-floor-flex-finish-acceptance`. Oct 29 fixed three things behind it: a
+one-view sheet drew the colour scale twice, the drawing could not be sent
+behind the scale, and High/Low were missing from Present and the PDF. Tim's
+acceptance on a real job is what remains. The checklist as it stood:
 
 - [x] Individual view selection/source/copy: choose the floor and rendition
   for each view, mix floors on a sheet, and add beyond the current two slots.

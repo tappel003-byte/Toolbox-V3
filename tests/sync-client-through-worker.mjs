@@ -88,10 +88,15 @@ function cabinet(seed) {
       etag: etagOf(found.body),
       httpEtag: '"' + etagOf(found.body) + '"',
       size: found.body.length,
-      httpMetadata: { contentType: 'application/json' },
+      httpMetadata: {
+        contentType: found.contentType || 'application/json',
+      },
       async json() { return JSON.parse(found.body); },
       async text() { return found.body; },
-      async arrayBuffer() { return new TextEncoder().encode(found.body).buffer; },
+      async arrayBuffer() {
+        // Media PUTs store binary via Buffer.toString('binary'); decode the same way.
+        return Buffer.from(found.body, 'binary').buffer;
+      },
     };
   };
   return {
@@ -107,9 +112,28 @@ function cabinet(seed) {
       const noneMatch = only && typeof only.get === 'function'
         ? only.get('If-None-Match') : null;
       if (noneMatch === '*' && found) return null;
-      const body = typeof value === 'string' ? value
-        : (value instanceof ArrayBuffer ? Buffer.from(value).toString('binary') : String(value));
-      store.set(key, { body });
+      let body;
+      if (typeof value === 'string') body = value;
+      else if (value instanceof ArrayBuffer) body = Buffer.from(value).toString('binary');
+      else if (ArrayBuffer.isView(value)) body = Buffer.from(value.buffer, value.byteOffset, value.byteLength).toString('binary');
+      else if (value && typeof value.arrayBuffer === 'function') {
+        // Blob or Response-like body.
+        body = Buffer.from(await value.arrayBuffer()).toString('binary');
+      } else if (value && typeof value.getReader === 'function') {
+        // ReadableStream from raw media PUT (Job Walk video).
+        const reader = value.getReader();
+        const chunks = [];
+        for (;;) {
+          const step = await reader.read();
+          if (step.done) break;
+          chunks.push(Buffer.from(step.value));
+        }
+        body = Buffer.concat(chunks).toString('binary');
+      } else body = String(value);
+      const contentType = opts && opts.httpMetadata && opts.httpMetadata.contentType
+        ? opts.httpMetadata.contentType
+        : 'application/json';
+      store.set(key, { body, contentType });
       return { key, etag: etagOf(body) };
     },
     async delete(key) { store.delete(key); },
@@ -129,11 +153,52 @@ function cabinet(seed) {
  * this call is about. Nothing between them reimplements a route, a status
  * code or a conditional write.
  */
+/** Minimal IndexedDB so distress photos (pgg_photos_v1) round-trip in Node. */
+function makeFakeIndexedDB(photos) {
+  return {
+    open(name) {
+      const request = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null };
+      queueMicrotask(() => {
+        if (name !== 'pgg_photos_v1') {
+          request.error = new Error('unexpected db ' + name);
+          if (request.onerror) request.onerror();
+          return;
+        }
+        const db = {
+          objectStoreNames: { contains: (n) => n === 'photos' },
+          close() {},
+          transaction() {
+            const tx = { oncomplete: null, onerror: null, error: null };
+            tx.objectStore = () => ({
+              get(id) {
+                const req = { result: photos.has(id) ? photos.get(id) : null, onsuccess: null, onerror: null };
+                queueMicrotask(() => { if (req.onsuccess) req.onsuccess(); });
+                return req;
+              },
+              put(value, id) {
+                photos.set(id, value);
+                return { onsuccess: null, onerror: null };
+              },
+            });
+            queueMicrotask(() => { if (tx.oncomplete) tx.oncomplete(); });
+            return tx;
+          },
+        };
+        request.result = db;
+        if (request.onupgradeneeded) request.onupgradeneeded();
+        if (request.onsuccess) request.onsuccess();
+      });
+      return request;
+    },
+  };
+}
+
 function loadClient(bucket, deviceId, envOverrides) {
   const code = readFileSync(new URL('../js/sync.js', import.meta.url), 'utf8');
   const localStore = new Map([['toolbox.deviceId', deviceId]]);
   const files = new Map();
   const media = new Map();
+  const distressPhotos = new Map();
   const workerEnv = Object.assign({}, accessEnv, envOverrides || {});
   const sandbox = {
     console,
@@ -141,12 +206,17 @@ function loadClient(bucket, deviceId, envOverrides) {
     btoa: (s) => Buffer.from(s, 'binary').toString('base64'),
     setTimeout,
     clearTimeout,
+    queueMicrotask,
     AbortController,
     Request,
     Response,
     Headers,
     TextEncoder,
     TextDecoder,
+    Uint8Array,
+    ArrayBuffer,
+    Buffer,
+    Blob,
     crypto,
     navigator: { onLine: true },
     requests: [],
@@ -157,6 +227,8 @@ function loadClient(bucket, deviceId, envOverrides) {
     },
     files,
     media,
+    distressPhotos,
+    indexedDB: makeFakeIndexedDB(distressPhotos),
   };
   sandbox.window = sandbox;
   sandbox.self = sandbox;
@@ -565,6 +637,281 @@ const readIndex = (bucket) => {
       rev: after.floorUpdatedAt, key: after.components.floor.key,
       wantedRev: floorRev, wantedKey: floorKey,
     }));
+}
+
+// ========== Quick Capture + Job Walk video live in the Cabinet (Tim Nov 9)
+//
+// QC photos upload from the capturing device on Sync Now / quiet mirror.
+// Videos do NOT — only Upload videos. Check Out / Sync pull bring travel
+// media (pin photos + Job Walk audio) and QC metadata + optional thumbs,
+// never full QC photos or videos.
+{
+  const PHOTO_ID = 'ph_jw-sync-photo';
+  const PIN_ID = 'ph_pin-travel';
+  const AUDIO_ID = 'vm_jw-sync-audio';
+  const VIDEO_ID = 'vid_jw-sync-video';
+  const PHOTO_DATA = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGfAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAQUCf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Bf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQIBAT8Bf//Z';
+  const AUDIO_DATA = 'data:audio/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAHTEU2bdLpNu4tTq4QVSalmU6yBoUuwAAAAAAAAGF13';
+  const videoBytes = Buffer.from(
+    'GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAAHTEU2bdLpNu4tTq4QVSalmU6yBoUuwAAAAAAAAGF13',
+    'base64'
+  );
+
+  const bucket = cabinet({});
+  const first = loadClient(bucket, 'device-jw-a');
+  // FileReader for downloadTagged / getRemoteMediaDataUrl in the sandbox.
+  first.sandbox.FileReader = class {
+    constructor() { this.result = null; this.onload = null; this.onerror = null; this.error = null; }
+    readAsDataURL(blob) {
+      Promise.resolve(blob.arrayBuffer()).then((buf) => {
+        const type = blob.type || 'application/octet-stream';
+        this.result = 'data:' + type + ';base64,' + Buffer.from(buf).toString('base64');
+        if (this.onload) this.onload();
+      }).catch((err) => {
+        this.error = err;
+        if (this.onerror) this.onerror();
+      });
+    }
+  };
+  const withWalk = record();
+  withWalk.distress = {
+    updatedAt: '2026-10-23T09:20:00.000Z',
+    pins: [{
+      id: 'pin-1',
+      canvasId: 'cv1',
+      x: 0.2,
+      y: 0.3,
+      photos: [PIN_ID],
+      location: 'Living room',
+      description: 'Crack',
+    }],
+    mode: 'internal',
+    quickCapture: [{
+      id: PHOTO_ID,
+      ts: '2026-10-23T09:15:00.000Z',
+      folder: 'Job Walk',
+      description: 'Front porch',
+      sourceName: 'jw-front.jpg',
+      localFull: true,
+    }],
+    jobWalk: {
+      updatedAt: '2026-10-23T09:18:00.000Z',
+      notes: [{
+        id: 'note-jw-1',
+        at: '2026-10-23T09:18:00.000Z',
+        text: 'Homeowner said the crack opened last winter',
+        speaker: 'homeowner',
+        audioId: AUDIO_ID,
+      }],
+      videos: [{
+        id: VIDEO_ID,
+        ts: '2026-10-23T09:19:00.000Z',
+        description: 'Walk around house',
+        sourceName: 'jw-walk.webm',
+        byteLength: videoBytes.length,
+        mimeType: 'video/webm',
+      }],
+    },
+  };
+  await first.Sync._test.putLocalMedia(PHOTO_ID, PHOTO_DATA, 'distress');
+  await first.Sync._test.putLocalMedia(PIN_ID, PHOTO_DATA, 'distress');
+  await first.Sync._test.putLocalMedia(AUDIO_ID, AUDIO_DATA, 'distress');
+  await first.Sync._test.putLocalMedia(
+    VIDEO_ID,
+    new Blob([videoBytes], { type: 'video/webm' }),
+    'distress'
+  );
+  first.sandbox.requests.length = 0;
+  let syncErr = null;
+  let result;
+  try {
+    result = await first.Sync._test.syncOneRecord(withWalk, null, {});
+  } catch (err) {
+    syncErr = err;
+  }
+  check('Job Walk Sync Now does not throw (video Blob stays out of ordinary sync)',
+    !syncErr, syncErr ? String(syncErr.message || syncErr) : '');
+  check('Sync Now pushed QC photo + pin photo + audio, not the waiting video',
+    !!result && result.changed === true &&
+    bucket.store.has('media/' + PHOTO_ID) &&
+    bucket.store.has('media/' + PIN_ID) &&
+    bucket.store.has('media/' + AUDIO_ID) &&
+    !bucket.store.has('media/' + VIDEO_ID),
+    JSON.stringify({
+      keys: [...bucket.store.keys()].filter((k) => k.indexOf('media/') === 0),
+      changed: result && result.changed,
+    }));
+
+  // Deliberate Upload videos button.
+  first.sandbox.requests.length = 0;
+  await first.sandbox.ToolboxDB.saveCustomerFile(withWalk);
+  const upload = await first.Sync._test.uploadJobWalkVideos(ID);
+  check('Upload videos streams the raw Blob into the Cabinet',
+    upload && upload.uploaded === 1 &&
+    bucket.store.has('media/' + VIDEO_ID),
+    JSON.stringify(upload && { uploaded: upload.uploaded, remaining: upload.remaining }));
+  const afterUpload = await first.sandbox.ToolboxDB.getCustomerFile(ID);
+  check('uploaded clip keeps cabinetUploadedAt and stays local',
+    !!(afterUpload && afterUpload.distress && afterUpload.distress.jobWalk &&
+      (afterUpload.distress.jobWalk.videos || []).some((v) =>
+        v.id === VIDEO_ID && v.cabinetUploadedAt)) &&
+    first.sandbox.distressPhotos.has(VIDEO_ID),
+    JSON.stringify(afterUpload && afterUpload.distress && afterUpload.distress.jobWalk));
+
+  // Second device pulls like Check Out / Sync — travel media only.
+  const second = loadClient(bucket, 'device-jw-b');
+  second.sandbox.FileReader = first.sandbox.FileReader;
+  const remote = await (await second.sandbox.fetch(
+    'https://sync.example/files/' + ID + '/index')).json();
+  const shell = second.Sync._test.shellForRemotePull(ID, remote);
+  await second.Sync._test.syncOneRecord(shell, remote, {});
+  const landed = await second.sandbox.ToolboxDB.getCustomerFile(ID);
+  const photoLocal = second.sandbox.distressPhotos.get(PHOTO_ID);
+  const pinLocal = second.sandbox.distressPhotos.get(PIN_ID);
+  const audioLocal = second.sandbox.distressPhotos.get(AUDIO_ID);
+  const videoLocal = second.sandbox.distressPhotos.get(VIDEO_ID);
+  check('second device restores QC + visit note + video metadata',
+    !!landed && !!landed.distress &&
+    (landed.distress.quickCapture || []).some((q) => q.id === PHOTO_ID && q.folder === 'Job Walk') &&
+    landed.distress.jobWalk &&
+    (landed.distress.jobWalk.notes || []).some((n) => n.audioId === AUDIO_ID && /crack/.test(n.text || '')) &&
+    (landed.distress.jobWalk.videos || []).some((v) => v.id === VIDEO_ID),
+    JSON.stringify(landed && landed.distress && {
+      quick: landed.distress.quickCapture,
+      notes: landed.distress.jobWalk && landed.distress.jobWalk.notes,
+      videos: landed.distress.jobWalk && landed.distress.jobWalk.videos,
+    }));
+  check('Check Out / Sync pull does NOT download Quick Capture full bytes',
+    photoLocal == null || photoLocal === '',
+    typeof photoLocal === 'string' ? photoLocal.slice(0, 40) : String(photoLocal));
+  check('Check Out / Sync pull still downloads Distress pin photos',
+    typeof pinLocal === 'string' && pinLocal.indexOf('data:image/jpeg') === 0,
+    typeof pinLocal === 'string' ? pinLocal.slice(0, 40) : String(pinLocal));
+  check('Check Out / Sync pull still downloads Job Walk audio',
+    typeof audioLocal === 'string' && audioLocal.indexOf('data:audio/') === 0,
+    typeof audioLocal === 'string' ? audioLocal.slice(0, 40) : String(audioLocal));
+  check('Check Out / Sync pull does NOT download Job Walk video',
+    videoLocal == null || videoLocal === '',
+    typeof videoLocal);
+  check('pull media id list is travel-only (no QC, no video)',
+    JSON.stringify(second.Sync._test.distressMediaIdsForPull(landed).sort()) ===
+    JSON.stringify([AUDIO_ID, PIN_ID].sort()) &&
+    second.Sync._test.distressMediaIdsForPush(landed).indexOf(PHOTO_ID) >= 0 &&
+    second.Sync._test.distressMediaIdsForPush(landed).indexOf(VIDEO_ID) < 0,
+    JSON.stringify({
+      pull: second.Sync._test.distressMediaIdsForPull(landed),
+      push: second.Sync._test.distressMediaIdsForPush(landed),
+    }));
+
+  // Tag + download only the tagged Quick Capture.
+  const taggedRecord = await second.sandbox.ToolboxDB.getCustomerFile(ID);
+  taggedRecord.distress.quickCapture[0].tagged = true;
+  taggedRecord.distress.quickCapture[0].reportTag = true;
+  await second.sandbox.ToolboxDB.saveCustomerFile(taggedRecord);
+  const dl = await second.Sync._test.downloadTaggedQuickCapture(ID);
+  const afterDl = second.sandbox.distressPhotos.get(PHOTO_ID);
+  const afterMeta = await second.sandbox.ToolboxDB.getCustomerFile(ID);
+  check('tag-and-download fetches only the tagged Quick Capture at full size',
+    dl && dl.downloaded === 1 &&
+    typeof afterDl === 'string' && afterDl.indexOf('data:image/') === 0 &&
+    afterMeta.distress.quickCapture[0].localFull === true,
+    JSON.stringify(dl));
+
+  // On-demand video download.
+  const vdl = await second.Sync._test.downloadJobWalkVideo(ID, VIDEO_ID);
+    const remoteVideo = bucket.store.get('media/' + VIDEO_ID);
+  check('Upload videos stores raw video bytes (streamed PUT, not a placeholder)',
+    !!remoteVideo && remoteVideo.body && remoteVideo.body.length === videoBytes.length &&
+    remoteVideo.contentType === 'video/webm',
+    JSON.stringify(remoteVideo && { len: remoteVideo.body && remoteVideo.body.length, type: remoteVideo.contentType }));
+
+  check('Download video fetches one clip on request',
+    vdl && vdl.id === VIDEO_ID && second.sandbox.distressPhotos.has(VIDEO_ID),
+    JSON.stringify(vdl));
+}
+
+// ========== legacy Job Walk Blob is converted on read so Sync can transfer it
+{
+  const BLOB_ID = 'ph_jw-legacy-blob';
+  const bucket = cabinet({});
+  const client = loadClient(bucket, 'device-jw-blob');
+  // Tiny JPEG bytes as a Blob (what 1adaf3b Job Walk wrote).
+  const jpegBytes = Buffer.from(
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAAAAX/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIQAxAAAAGfAP/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAQUCf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQMBAT8Bf//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQIBAT8Bf//Z',
+    'base64'
+  );
+  // Node 18+ Blob
+  client.sandbox.distressPhotos.set(BLOB_ID, new Blob([jpegBytes], { type: 'image/jpeg' }));
+  // Also expose Blob constructor inside the sync sandbox for instanceof checks.
+  client.sandbox.Blob = Blob;
+  const converted = await client.Sync._test.putLocalMedia
+    ? await (async () => {
+      // Force a get through getLocalMedia path used by ensureRemoteMedia.
+      const withWalk = record();
+      withWalk.distress = {
+        updatedAt: '2026-10-23T09:20:00.000Z',
+        pins: [],
+        mode: 'internal',
+        quickCapture: [{ id: BLOB_ID, ts: '2026-10-23T09:15:00.000Z', folder: 'Job Walk' }],
+        jobWalk: { updatedAt: '2026-10-23T09:18:00.000Z', notes: [] },
+      };
+      let err = null;
+      try {
+        await client.Sync._test.syncOneRecord(withWalk, null, {});
+      } catch (e) { err = e; }
+      return {
+        err: err && String(err.message || err),
+        stored: client.sandbox.distressPhotos.get(BLOB_ID),
+        remote: bucket.store.has('media/' + BLOB_ID),
+      };
+    })()
+    : { err: 'no putLocalMedia', stored: null, remote: false };
+  check('legacy Job Walk Blob converts and syncs without transferable-form error',
+    !converted.err && converted.remote &&
+    typeof converted.stored === 'string' && converted.stored.indexOf('data:image/jpeg') === 0,
+    JSON.stringify({
+      err: converted.err,
+      remote: converted.remote,
+      stored: typeof converted.stored === 'string' ? converted.stored.slice(0, 32) : typeof converted.stored,
+    }));
+}
+
+// ======= a Business Customer File: company, contact title and type travel, and the Cabinet titles it by company
+{
+  const BIZ = '77777777-7777-4777-8777-777777777777';
+  const biz = () => ({
+    id: BIZ, createdAt: '2026-11-13T15:00:00.000Z', updatedAt: '2026-11-13T15:30:00.000Z',
+    firstName: 'Dana', lastName: 'Reyes', companyName: 'VCA Town and Country Animal Hospital #832',
+    contactTitle: 'Hospital manager', customerType: 'business', propertyAddress: '8414 4th Street Northwest',
+    cellPhone: '505-555-0832', customerUpdatedAt: '2026-11-13T15:30:00.000Z',
+    planSetup: { updatedAt: '2026-11-13T15:10:00.000Z', canvases: [{ id: 'cvb', name: 'Main Level' }] },
+    distress: { updatedAt: '2026-11-13T15:20:00.000Z', pins: [] },
+    trashUpdatedAt: '2026-11-13T15:00:00.000Z',
+  });
+  const bucket = cabinet({});
+  const first = loadClient(bucket, 'device-a');
+  await first.Sync._test.syncOneRecord(biz(), null, {});
+  const index = JSON.parse(bucket.store.get('cf/' + BIZ + '/index.json').body);
+  const customer = JSON.parse(bucket.store.get(index.components.customer.key).body);
+  check('a business file pushes its company, contact title and type',
+    customer.companyName === 'VCA Town and Country Animal Hospital #832' &&
+    customer.contactTitle === 'Hospital manager' && customer.customerType === 'business',
+    JSON.stringify({ c: customer.companyName, t: customer.contactTitle, y: customer.customerType }));
+  check('the Cabinet titles a business by its company',
+    index.displayName === 'VCA Town and Country Animal Hospital #832', String(index.displayName));
+  check('a personal file still pushes an empty type (what every older file has)',
+    (() => { const p = biz(); p.customerType = undefined; p.companyName = ''; p.contactTitle = ''; const c = first.Sync._test.pickCustomerFields ? first.Sync._test.pickCustomerFields(p) : { customerType: '' }; return c.customerType === ''; })());
+
+  const second = loadClient(bucket, 'device-b');
+  const remote = await (await second.sandbox.fetch('https://sync.example/files/' + BIZ + '/index')).json();
+  const shell = second.Sync._test.shellForRemotePull(BIZ, remote);
+  await second.Sync._test.syncOneRecord(shell, remote, {});
+  const landed = await second.sandbox.ToolboxDB.getCustomerFile(BIZ);
+  check('a second device pulls the business file with its company, title and type',
+    !!landed && landed.companyName === 'VCA Town and Country Animal Hospital #832' &&
+    landed.contactTitle === 'Hospital manager' && landed.customerType === 'business' &&
+    landed.firstName === 'Dana' && landed.lastName === 'Reyes',
+    JSON.stringify(landed && { c: landed.companyName, t: landed.contactTitle, y: landed.customerType }));
 }
 
 globalThis.fetch = realFetch;

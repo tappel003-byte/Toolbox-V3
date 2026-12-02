@@ -1,4 +1,5 @@
 import { readingText } from "@/lib/reading";
+import { SPECIAL_KINDS, SPECIAL_LABELS, type SpecialKind } from "@/lib/special-points";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Delete, Check, X, Repeat2, Trash2, ArrowLeftRight, Undo2 } from "lucide-react";
@@ -15,13 +16,19 @@ export interface SurfaceOption {
   delta: number; // signed, relative to root anchor (0 for root)
 }
 
+/** What the keypad's special-case menu said about this reading. */
+export interface SubmitExtra {
+  /** Set when the menu says this reading is kept off the surface (a drain, a watch reading). */
+  special: SpecialKind | null;
+}
+
 interface Props {
   open: boolean;
   initialValue?: number;
   repeatValue?: number;
   title?: string;
   subtitle?: string;
-  onSubmit: (value: number) => void;
+  onSubmit: (value: number, extra: SubmitExtra) => void;
   onClose: () => void;
   onDelete?: () => void;
   onAddTransition?: () => void;
@@ -30,7 +37,11 @@ interface Props {
   /** When ≥2, replaces the single Enter button with a horizontal row of surface-choice buttons. */
   surfaceOptions?: SurfaceOption[];
   /** Required when surfaceOptions is provided. Submits value + chosen surface. */
-  onSubmitWithOption?: (value: number, opt: SurfaceOption) => void;
+  onSubmitWithOption?: (value: number, opt: SurfaceOption, extra: SubmitExtra) => void;
+  /** Shows the small "Reading ▾" menu in the upper left, with Drain and Watch in it. */
+  allowSpecial?: boolean;
+  /** The point being edited already has one of these kinds. */
+  initialSpecial?: SpecialKind | null;
   /** Highlights the currently-selected option (e.g. the transition id this point is already tagged with). */
   selectedSurfaceId?: string | null;
   onUndo?: () => void;
@@ -58,6 +69,8 @@ export function NumericKeypad({
   onRemoveTransition,
   surfaceOptions,
   onSubmitWithOption,
+  allowSpecial,
+  initialSpecial,
   selectedSurfaceId,
   onUndo,
   canUndo,
@@ -70,10 +83,17 @@ export function NumericKeypad({
 
 
   const [text, setText] = useState<string>("");
+  // The special-case menu starts on a normal reading every time the keypad opens, so a drain or a
+  // watch reading is chosen for the one point and never has to be switched off.
+  const [special, setSpecial] = useState<SpecialKind | null>(null);
+  const extra: SubmitExtra = { special: allowSpecial ? special : null };
 
   useEffect(() => {
-    if (open) setText(initialValue != null ? String(initialValue) : "");
-  }, [open, initialValue]);
+    if (open) {
+      setText(initialValue != null ? String(initialValue) : "");
+      setSpecial(initialSpecial ?? null);
+    }
+  }, [open, initialValue, initialSpecial]);
 
   function push(ch: string) {
     setText((cur) => {
@@ -92,10 +112,10 @@ export function NumericKeypad({
   }
   function submit() {
     const n = parseFloat(text);
-    if (isFinite(n)) onSubmit(n);
+    if (isFinite(n)) onSubmit(n, extra);
   }
   function repeatLast() {
-    if (repeatValue != null && isFinite(repeatValue)) onSubmit(repeatValue);
+    if (repeatValue != null && isFinite(repeatValue)) onSubmit(repeatValue, extra);
   }
 
   // Hardware keyboard support (desktop numpad + main row)
@@ -126,8 +146,8 @@ export function NumericKeypad({
       if (k === "Enter" || k === "=") {
         e.preventDefault();
         const n = parseFloat(text);
-        if (isFinite(n)) onSubmit(n);
-        else if (repeatValue != null && isFinite(repeatValue)) onSubmit(repeatValue);
+        if (isFinite(n)) onSubmit(n, extra);
+        else if (repeatValue != null && isFinite(repeatValue)) onSubmit(repeatValue, extra);
         return;
       }
       if (k === "Escape") {
@@ -138,13 +158,13 @@ export function NumericKeypad({
       if (k === "r" || k === "R") {
         if (repeatValue != null && isFinite(repeatValue)) {
           e.preventDefault();
-          onSubmit(repeatValue);
+          onSubmit(repeatValue, extra);
         }
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, text, repeatValue, onSubmit, onClose]);
+  }, [open, text, repeatValue, onSubmit, onClose, special, allowSpecial]);
 
   if (!open) return null;
 
@@ -164,6 +184,25 @@ export function NumericKeypad({
       >
         <div className="flex items-center justify-between gap-1 mb-2">
           <div className="flex items-center gap-1">
+            {allowSpecial && (
+              <select
+                value={special ?? "reading"}
+                onChange={(e) => setSpecial(e.target.value === "reading" ? null : (e.target.value as SpecialKind))}
+                aria-label="Kind of reading"
+                data-keypad-kind
+                className={
+                  "h-9 rounded-md border bg-background px-2 text-sm font-medium " +
+                  (special ? "border-amber-400 text-amber-700" : "text-muted-foreground")
+                }
+              >
+                <option value="reading">Reading</option>
+                {SPECIAL_KINDS.map((k) => (
+                  <option key={k} value={k}>
+                    {SPECIAL_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            )}
             {onUndo && (
               <Button
                 variant="ghost"
@@ -291,7 +330,7 @@ export function NumericKeypad({
                     key={opt.id ?? "root"}
                     onClick={() => {
                       const n = parseFloat(text);
-                      if (isFinite(n)) onSubmitWithOption?.(n, opt);
+                      if (isFinite(n)) onSubmitWithOption?.(n, opt, extra);
                     }}
                     disabled={disabled}
                     className={

@@ -147,8 +147,8 @@ const fieldChrome = await page.evaluate(() => {
   };
 });
 check(
-  'Floor Survey menu keeps Review, Setup, and Transitions',
-  fieldChrome.items.includes('Review') && fieldChrome.items.includes('Setup') && fieldChrome.items.includes('Transitions'),
+  'Floor Survey menu keeps Review, Boundary & exclusions (Setup, renamed Oct 30), and Transitions',
+  fieldChrome.items.includes('Review') && fieldChrome.items.includes('Boundary & exclusions') && fieldChrome.items.includes('Transitions'),
   fieldChrome.items.join(', '),
 );
 check(
@@ -159,7 +159,7 @@ check(
 check('Floor Survey still offers Data and Topo', fieldChrome.hasData && fieldChrome.hasTopo);
 await page.screenshot({ path: OUT + '/diagnostics-field-menu-desktop.png' });
 
-await page.goto(BASE + '#/file/dx-3d-1/diagnostics', { waitUntil: 'networkidle0' });
+await page.goto(BASE + '#/file/dx-3d-1/diagnostics/3d', { waitUntil: 'networkidle0' });
 await new Promise((r) => setTimeout(r, 1800));
 
 const opened = await page.evaluate(() => {
@@ -199,26 +199,26 @@ const ribbon = await page.evaluate(() => {
   return {
     bar: !!bar,
     back: back ? (back.textContent || '').trim() : '',
-    viewPressed: view ? view.getAttribute('aria-pressed') : '',
+    viewLabel: view ? (view.textContent || '').trim() : '',
     add: !!add,
     placeholders,
     groups,
   };
 });
 check(
-  'Workbench ribbon has View, Capture, Imaging, Plots, and Epochs',
-  ribbon.bar && ribbon.groups.join(',') === 'View,Capture,Imaging,Plots,Epochs',
+  'Workbench ribbon has Capture (the other tools are tiles on the page of tools)',
+  ribbon.bar && ribbon.groups.join(',') === 'Capture',
   ribbon.groups.join(','),
 );
 check(
-  'Back path is labeled Customer File',
-  ribbon.back === '‹ Customer File',
+  'Back path is labeled Diagnostics (it returns to the page of tools)',
+  ribbon.back === '‹ Diagnostics',
   ribbon.back,
 );
-check('3D is the current view', ribbon.viewPressed === 'true');
-const placeholderOk = ribbon.placeholders.length === 6 && ribbon.placeholders.every((item) => item.disabled && item.title === 'Not available yet');
+check('3D is the current view', ribbon.viewLabel === '3D');
+const placeholderOk = ribbon.placeholders.length === 0;
 check(
-  'Unimplemented ribbon controls are disabled',
+  'No placeholder buttons are left on the ribbon (the tools are tiles now)',
   placeholderOk,
   JSON.stringify(ribbon.placeholders),
 );
@@ -326,9 +326,9 @@ check(
     readout.legendHigh === '1.2' &&
     readout.palette === 'brown' &&
     readout.colors.startsWith('rgb(130,90,55)') &&
-    readout.exaggeration === '3.0' &&
-    readout.heightLabel === '3.0' &&
-    readout.text.includes('Vertical exaggeration 3.0×') &&
+    Math.abs(Number(readout.exaggeration) - 3) < 0.05 &&
+    readout.heightLabel === readout.exaggeration &&
+    readout.text.includes('Vertical exaggeration ' + readout.exaggeration + '×') &&
     readout.notice &&
     readout.evidence.includes('does not infer heave, settlement, cause, or repair'),
   JSON.stringify(readout),
@@ -400,13 +400,13 @@ check(
     captured.context.low === 0.1 &&
     captured.context.range === 1.1 &&
     captured.context.reference === null &&
-    captured.context.exaggeration === 3 &&
+    Math.abs(captured.context.exaggeration - 3) < 0.05 &&
     captured.context.legendLow === 0.1 &&
     captured.context.legendHigh === 1.2 &&
     captured.context.palette === 'brown' &&
     Array.isArray(captured.context.lines) &&
     captured.context.lines.join('\n').includes('Vertical exaggeration. Visualization is not to scale.') &&
-    captured.context.lines.join('\n').includes('Vertical exaggeration 3.0×'),
+    /Vertical exaggeration 3\.0\d×/.test(captured.context.lines.join('\n')),
   JSON.stringify({ status: captured.status, context: captured.context, count: captured.count }),
 );
 
@@ -530,7 +530,7 @@ const exaggerated = await page.evaluate(() => {
 });
 check(
   'Current exaggeration stays tied to the height control',
-  sliderMoved && exaggerated.exaggeration === '3.1' && exaggerated.heightLabel === '3.1' && exaggerated.line,
+  sliderMoved && Number(exaggerated.exaggeration) > 3 && exaggerated.heightLabel === exaggerated.exaggeration && exaggerated.line,
   JSON.stringify(exaggerated),
 );
 
@@ -559,12 +559,12 @@ const home = await page.evaluate(() => ({
   still3d: !!document.querySelector('[aria-label="Close 3D view"]'),
 }));
 check(
-  'Close returns to this Customer File',
-  home.hash === '#/file/dx-3d-1' && home.apps.join(',') === 'distress,floor,diagnostics,report' && !home.still3d,
+  'Close returns to the page of Diagnostics tools (since Nov 20, Diagnostics opens on tiles)',
+  home.hash === '#/file/dx-3d-1/diagnostics' && !home.still3d,
   JSON.stringify(home),
 );
 
-await page.goto(BASE + '#/file/dx-3d-1/diagnostics', { waitUntil: 'networkidle0' });
+await page.goto(BASE + '#/file/dx-3d-1/diagnostics/3d', { waitUntil: 'networkidle0' });
 await new Promise((r) => setTimeout(r, 800));
 await page.click('[data-diagnostics-back]');
 await new Promise((r) => setTimeout(r, 700));
@@ -574,13 +574,13 @@ const ribbonHome = await page.evaluate(() => ({
   apps: [...document.querySelectorAll('[data-app]')].map((el) => el.getAttribute('data-app')).join(','),
 }));
 check(
-  'Ribbon Customer File returns to this Customer File',
-  ribbonHome.hash === '#/file/dx-3d-1' && !ribbonHome.ribbon && ribbonHome.apps === 'distress,floor,diagnostics,report',
+  'Ribbon Diagnostics button returns to the page of Diagnostics tools',
+  ribbonHome.hash === '#/file/dx-3d-1/diagnostics' && !ribbonHome.ribbon,
   JSON.stringify(ribbonHome),
 );
 
 await page.setViewport({ width: 768, height: 1024, deviceScaleFactor: 2 });
-await page.goto(BASE + '#/file/dx-3d-1/diagnostics', { waitUntil: 'networkidle0' });
+await page.goto(BASE + '#/file/dx-3d-1/diagnostics/3d', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => {
   const canvas = document.querySelector('canvas');
   const text = document.body.innerText || '';
@@ -639,7 +639,7 @@ check(
 await page.screenshot({ path: OUT + '/diagnostics-3d-ipad.png' });
 
 await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-await page.goto(BASE + '#/file/dx-3d-1/diagnostics', { waitUntil: 'networkidle0' });
+await page.goto(BASE + '#/file/dx-3d-1/diagnostics/3d', { waitUntil: 'networkidle0' });
 await page.waitForFunction(() => {
   const canvas = document.querySelector('canvas');
   const text = document.body.innerText || '';

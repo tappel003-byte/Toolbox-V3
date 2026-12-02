@@ -24,7 +24,7 @@
 
   var CONTACT_KEYS = [
     'firstName', 'lastName', 'propertyAddress', 'cellPhone', 'homePhone', 'email', 'notes',
-    'companyName', 'spouseName', 'spouseCellPhone', 'spouseHomePhone', 'spouseEmail',
+    'companyName', 'contactTitle', 'customerType', 'spouseName', 'spouseCellPhone', 'spouseHomePhone', 'spouseEmail',
     'mailingSameAsProperty', 'mailingAddress', 'propertyAddressLat', 'propertyAddressLon',
   ];
 
@@ -57,7 +57,9 @@
 
   function displayName(record) {
     var name = [trim(record && record.firstName), trim(record && record.lastName)].filter(Boolean).join(' ');
-    return name || 'New Customer File';
+    var company = trim(record && record.companyName);
+    if (record && record.customerType === 'business' && company) return company;
+    return name || company || 'New Customer File';
   }
 
   function omitKey(key) {
@@ -353,6 +355,7 @@
             notes: point && point.notes || '',
             transitionId: point && point.transitionId || '',
             isTransitionAnchor: !!(point && point.isTransitionAnchor),
+            specialKind: (point && point.special) || (point && point.isDrain ? 'drain' : ''),
             createdAt: point && point.createdAt != null ? point.createdAt : '',
           };
         });
@@ -383,7 +386,7 @@
           path: base + '/readings.csv',
           text: toCsv([
             'epochId', 'surveyDate', 'levelId', 'levelName', 'pointId', 'index', 'x', 'y',
-            'rawReadingInches', 'isBasePoint', 'label', 'notes', 'transitionId', 'isTransitionAnchor', 'createdAt',
+            'rawReadingInches', 'isBasePoint', 'label', 'notes', 'transitionId', 'isTransitionAnchor', 'specialKind', 'createdAt',
           ], pointRows),
         });
         files.push({

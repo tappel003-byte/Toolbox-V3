@@ -1,15 +1,963 @@
-/* Plan of Repair — Report Builder look, drawing-template workspace. */
+/* Plan of Repair — PowerPoint look-and-feel chrome (desktop drawing). */
+
+.por-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+/* Tab row above the tall ribbon (Home / Insert / …). */
+.por-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: flex-end;
+  gap: 0;
+  padding: 0 8px;
+  background: #f3f2f1;
+  border-bottom: 1px solid #c8c6c4;
+}
+
+.por-tabs__tab {
+  appearance: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #323130;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 8px 12px 6px;
+  cursor: pointer;
+}
+
+.por-tabs__tab.is-active {
+  color: #c43e1c;
+  border-bottom-color: #c43e1c;
+}
+
+.por-tabs__tab:disabled {
+  color: #a19f9d;
+  cursor: default;
+}
+
+.por-toolbar,
+.por-ribbon {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 72px;
+  padding: 4px 8px 2px;
+  /* PowerPoint ribbon: flat cool gray, not warm cream */
+  background: #f3f2f1;
+  border-bottom: 1px solid #c8c6c4;
+  box-sizing: border-box;
+  overflow: visible;
+  position: relative;
+  z-index: 200;
+  isolation: isolate;
+}
+
+/* Tall labelled ribbon commands (Paste / Arrange / Quick Styles / Select). */
+.por-ribbon__large {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 48px;
+  min-height: 56px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #0b1f33;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.por-ribbon__large:hover {
+  border-color: #c8c6c4;
+  background: #edebe9;
+}
+
+.por-ribbon__large-label {
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.por-ribbon__stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+}
+
+.por-ribbon__stack--labelled {
+  flex-direction: row;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.por-ribbon__stack--extras {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 120px;
+}
+
+.por-ribbon__stack--shape-style {
+  max-height: 78px;
+}
+
+.por-ribbon__stack--shape-style .por-picker__btn--labelled {
+  justify-content: flex-start;
+  min-width: 118px;
+  min-height: 24px;
+  height: 24px;
+  gap: 4px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.por-ribbon__stack--shape-style .fluent-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.por-ribbon__row--drawing {
+  max-height: 88px;
+  overflow: visible;
+}
+
+.por-fill-toggle--tool,
+.por-opacity {
+  min-height: 22px;
+  font-size: 11px;
+}
+
+.por-opacity input[type="range"] {
+  width: 72px;
+  height: 16px;
+}
+
+.por-picker__text {
+  flex: 1 1 auto;
+  text-align: left;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.por-ribbon__font {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+}
+
+.por-ribbon__row--clipboard,
+.por-ribbon__row--drawing {
+  align-items: flex-start;
+  gap: 6px;
+}
+
+/* Docked PowerPoint-style shapes gallery (always visible in the ribbon). */
+.por-shapes--docked {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.por-shapes__btn-label {
+  font-size: 12px;
+}
+
+.por-shapes__pop--docked {
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  right: auto !important;
+  z-index: 1 !important;
+  display: block;
+  min-width: 132px;
+  max-width: 160px;
+  max-height: 72px;
+  overflow: auto;
+  padding: 2px;
+  border: 1px solid #c8c6c4;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: none;
+}
+
+.por-shapes__pop--docked .por-shapes__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 26px);
+  gap: 1px;
+  justify-content: start;
+}
+
+.por-shapes__pop--docked .por-iconbtn {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 2px;
+}
+
+.fluent-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+}
+
+.fluent-icon--paste { color: #c43e1c; }
+.fluent-icon--fill { color: #c19c00; }
+.fluent-icon--outline { color: #1d4ed8; }
+.fluent-icon--style { color: #8764b8; }
+.fluent-icon--arrange { color: #ca5010; }
+.fluent-icon--effects { color: #0078d4; }
+.fluent-icon--star { color: #ca5010; }
+.fluent-icon--accent { color: #323130; }
+
+.por-ribbon__large .fluent-icon {
+  width: 28px;
+  height: 28px;
+}
+
+.por-ribbon__scroll {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Both axes non-visible so overflow-x actually clips (CSS quirk). */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.por-ribbon__end {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  gap: 0;
+  margin-left: 4px;
+  padding-left: 4px;
+  border-left: 1px solid #c8c6c4;
+  background: #f3f2f1;
+  position: relative;
+  z-index: 3;
+}
+
+/* PowerPoint-style collapse: group becomes a single labelled dropdown when
+   the ribbon scroll would otherwise overflow under Insert/Print. */
+.por-ribbon__collapse-btn {
+  display: none;
+  align-items: center;
+  gap: 2px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #0b1f33;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.por-ribbon__collapse-btn:hover {
+  border-color: #c8c6c4;
+  background: #edebe9;
+}
+
+.por-ribbon__group--collapsible.is-collapsed > .por-ribbon__collapse-btn {
+  display: inline-flex;
+}
+
+.por-ribbon__group--collapsible.is-collapsed > .por-ribbon__body {
+  display: none;
+}
+
+.por-ribbon__group--collapsible.is-collapsed.is-open > .por-ribbon__body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid #c8c6c4;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.14);
+}
+
+.por-ribbon__group--collapsible.is-collapsed.is-open > .por-ribbon__body .por-ribbon__label {
+  display: none;
+}
+
+.por-ribbon__body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Keep the stage below the toolbar stacking context (sheet uses transform:scale). */
+.por-shell > .rb-workspace,
+.por-shell .rb-stage,
+.por-shell .rb-stage__paper {
+  position: relative;
+  z-index: 1;
+}
+
+.por-ribbon__group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 0 6px 2px;
+}
+
+.por-ribbon__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+}
+
+.por-ribbon__row--wrap {
+  flex-wrap: nowrap;
+}
+
+.por-ribbon__label {
+  font-size: 10px;
+  line-height: 1;
+  color: #616161;
+  letter-spacing: 0.01em;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.por-ribbon__sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px 14px;
+  background: #c8c6c4;
+  flex: 0 0 auto;
+}
+
+.por-toolbar__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.por-toolbar__spacer {
+  flex: 1 1 4px;
+  min-width: 2px;
+}
+
+.por-toolbar__view,
+.por-toolbar__out {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
+.por-toolbar__out {
+  margin-left: 0;
+  flex: 0 0 auto;
+  flex-shrink: 0;
+  padding: 0 4px 10px;
+  background: transparent;
+  border-left: 0;
+  position: relative;
+  z-index: 1;
+  align-self: center;
+}
+
+.por-font-select {
+  max-width: 88px !important;
+}
+
+.por-toolbar__out .rb-print-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.por-toolbar__group[aria-label="Arrange"] {
+  flex-wrap: nowrap;
+  max-width: none;
+}
+
+.por-toolbar__text[hidden] {
+  display: none !important;
+}
+
+.por-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.por-shapes__btn,
+.por-picker__btn--label,
+.por-picker__btn--shape {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 30px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #0b1f33;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.por-shapes__btn:hover,
+.por-picker__btn--label:hover,
+.por-picker__btn--shape:hover {
+  border-color: #c8c6c4;
+  background: #edebe9;
+}
+
+.por-shapes__chev {
+  font-size: 9px;
+  opacity: 0.7;
+}
+
+.por-shapes__pop {
+  padding: 8px !important;
+  min-width: 200px;
+}
+
+.por-shapes__grid {
+  display: grid;
+  grid-template-columns: repeat(4, 36px);
+  gap: 4px;
+}
+
+.por-picker__btn--shape {
+  flex-direction: column;
+  width: 36px;
+  padding: 2px 2px 0;
+  gap: 0;
+}
+
+.por-picker__btn--shape .por-picker__chip {
+  width: 100%;
+  height: 4px;
+  border-radius: 0 0 2px 2px;
+  margin-top: 1px;
+}
+
+.por-picker__btn--font {
+  flex-direction: column;
+  width: 28px;
+  padding: 0;
+  gap: 0;
+}
+
+.por-font-color__glyph {
+  font: 700 14px/1 Georgia, serif;
+}
+
+.por-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 12px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  color: #0b1f33;
+  cursor: pointer;
+}
+
+.por-menu-item > svg {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+}
+
+.por-menu-item:hover:not(:disabled) {
+  background: #eff6ff;
+}
+
+.por-menu-item:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.por-arrange__pop,
+.por-insert__pop {
+  min-width: 200px;
+  padding: 4px 0 !important;
+}
+
+.por-insert__pop {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.por-insert__level {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.por-bg-select--inline {
+  width: auto;
+  min-width: 110px;
+  max-width: 140px;
+  margin: 0 4px 0 0;
+  min-height: 26px;
+  font-size: 11px;
+}
+
+.por-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.por-panel--flyout {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 260px;
+  z-index: 40;
+  background: #fffdf8;
+  border-left: 1px solid #c9c2b4;
+  box-shadow: -6px 0 18px rgba(15, 23, 42, 0.08);
+  overflow: auto;
+}
+
+.por-panel--flyout[hidden] {
+  display: none !important;
+}
+
+.por-panel__chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px 4px;
+  border-bottom: 1px solid #e5e1d8;
+}
+
+.por-panel__close {
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  color: #4b5563;
+}
+
+.por-panel__close:hover {
+  border-color: #c9c2b4;
+  background: #fff;
+}
+
+.por-inspector__section {
+  margin: 0 0 8px;
+  padding: 0 10px;
+  border: 0;
+}
+
+.por-inspector__section > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.por-inspector__section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.por-statusbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 28px;
+  padding: 0 10px;
+  background: #f3f1eb;
+  border-top: 1px solid #c9c2b4;
+  font-size: 12px;
+  color: #374151;
+  z-index: 50;
+}
+
+.por-statusbar__zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.por-statusbar__pct {
+  min-width: 3.2em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.por-stage--draw .por-fabric-host,
+.por-stage--draw .upper-canvas {
+  cursor: crosshair !important;
+}
+
+.por-stage--text .por-fabric-host,
+.por-stage--text .upper-canvas {
+  cursor: text !important;
+}
+
+.por-stage--erase .por-fabric-host,
+.por-stage--erase .upper-canvas {
+  cursor: cell !important;
+}
+
+.por-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: transparent;
+  color: #424242;
+  cursor: pointer;
+}
+
+.por-iconbtn:hover:not(:disabled) {
+  border-color: #c8c6c4;
+  background: #edebe9;
+}
+
+.por-iconbtn.is-on {
+  border-color: #8cb8e0;
+  background: #c7e0f4;
+  color: #185abd;
+}
+
+.por-iconbtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.por-zoom-level {
+  min-width: 2.8em;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid #c9c2b4;
+  border-radius: 3px;
+  background: #fff;
+  font: 600 12px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.por-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.por-picker__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 2px 7px;
+  border: 1px solid #c9c2b4;
+  border-radius: 3px;
+  background: #fff;
+  color: #0b1f33;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.por-picker__btn--icon,
+.por-picker__btn--swatch {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+}
+
+.por-picker__chip {
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  background: #1d4ed8;
+  box-sizing: border-box;
+}
+
+.por-picker__pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 90;
+  display: grid;
+  grid-template-columns: repeat(3, 22px);
+  gap: 4px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #c9c2b4;
+  border-radius: 4px;
+  box-shadow: 0 6px 18px rgba(11, 31, 51, 0.12);
+}
+
+.por-picker__pop[hidden] {
+  display: none !important;
+}
+
+.por-picker__pop--weight {
+  grid-template-columns: 1fr;
+  min-width: 88px;
+}
+
+.por-swatch {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  background: var(--por-swatch, #ccc);
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.por-swatch:hover,
+.por-swatch.is-on {
+  border-color: #0b1f33;
+}
+
+.por-weight {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.por-weight:hover,
+.por-weight.is-on {
+  border-color: #1d4ed8;
+  background: #eff6ff;
+}
+
+.por-weight__bar {
+  display: block;
+  width: 100%;
+  background: #0b1f33;
+  border-radius: 2px;
+}
+
+.por-fill-toggle--tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin: 0 2px 0 4px;
+  font-size: 11px;
+  color: #4b5563;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.por-fill-toggle__text {
+  font-size: 11px;
+  line-height: 1;
+}
+
+.por-view-frame {
+  position: absolute;
+  overflow: hidden;
+  border: 1.5px solid #0b1f33;
+  background: #f7f0e6;
+  box-sizing: border-box;
+  z-index: 2;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+}
+
+.por-view-frame.is-selected {
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 1px #1d4ed8;
+}
+
+.por-view-frame img {
+  display: block;
+  background: #f7f0e6;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.por-view-frame__label {
+  position: absolute;
+  left: 4px;
+  top: 4px;
+  padding: 1px 6px;
+  font: 600 10px/1.3 system-ui, sans-serif;
+  background: rgba(11, 31, 51, 0.85);
+  color: #f7f0e6;
+  border-radius: 2px;
+  z-index: 3;
+  cursor: move;
+  pointer-events: auto;
+}
+
+.por-view-frame__move {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  z-index: 3;
+  border: 0;
+  padding: 2px 6px;
+  font: 600 10px/1.2 system-ui, sans-serif;
+  background: rgba(255, 253, 248, 0.92);
+  color: #0b1f33;
+  border-radius: 2px;
+  cursor: move;
+}
+
+.por-view-frame__handle {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  margin: -5px 0 0 -5px;
+  background: #fff;
+  border: 1px solid #1d4ed8;
+  border-radius: 2px;
+  z-index: 4;
+  box-sizing: border-box;
+}
+
+.por-view-frame__handle--nw { left: 0; top: 0; cursor: nwse-resize; }
+.por-view-frame__handle--ne { left: 100%; top: 0; cursor: nesw-resize; }
+.por-view-frame__handle--se { left: 100%; top: 100%; cursor: nwse-resize; }
+.por-view-frame__handle--sw { left: 0; top: 100%; cursor: nesw-resize; }
+
+.por-print .por-view-frame__move,
+.por-print .por-view-frame__handle {
+  display: none !important;
+}
+
+.por-source-banner {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  top: 12px;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  border-radius: 4px;
+  font: 13px/1.35 system-ui, sans-serif;
+  color: #9a3412;
+}
+
+.por-print__warn {
+  display: none;
+}
+
+
+/* Fit under the fixed 56px app-bar — min-height:100vh here made the page
+   56px taller than the window (CC: status bar / Delete below the fold). */
+html:has(body.plan-of-repair-open),
+body.plan-of-repair-open {
+  overflow: hidden;
+  height: 100%;
+  max-height: 100vh;
+  max-height: 100dvh;
+}
 
 body.plan-of-repair-open #app-view {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: calc(100vh - 56px);
+  height: calc(100dvh - 56px);
+  max-height: calc(100vh - 56px);
+  max-height: calc(100dvh - 56px);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Zoomed paper scrolls inside the stage only — never grow the document.
+   Transformed sheets can let Fabric's IText <textarea> contribute to
+   document.scrollHeight; contain:paint keeps that inside the stage. */
+body.plan-of-repair-open .por-shell .rb-stage {
+  overflow: auto;
+  overscroll-behavior: contain;
+  contain: paint;
+}
+
+/* Fabric appends its IText hidden <textarea> on document.body (not the
+   canvas). Absolute top can sit below the fold and inflate scrollHeight
+   (CC: 933 vs 800). Park when idle; leave :focus alone for IME. */
+body.plan-of-repair-open > textarea:not(:focus) {
+  top: 0 !important;
+  left: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
 }
 
 .por-shell.rb-shell {
   flex: 1 1 auto;
   min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
 }
 
 .por-shell .rb-identity .file-identity__name {
@@ -130,6 +1078,13 @@ body.plan-of-repair-open #app-view {
   background: rgba(255, 250, 240, 0.9);
 }
 
+/* Blank-sheet hint is screen-only; never print (CC smaller #5). */
+@media print {
+  .por-sheet-bg__empty {
+    display: none !important;
+  }
+}
+
 .por-shell .rb-sheet {
   position: relative;
 }
@@ -171,29 +1126,6 @@ body.plan-of-repair-open #app-view {
 .por-sel__handle--s  { left: 50%; top: 100%; cursor: ns-resize; }
 .por-sel__handle--sw { left: 0; top: 100%; cursor: nesw-resize; }
 .por-sel__handle--w  { left: 0; top: 50%; cursor: ew-resize; }
-
-.por-sel__rot {
-  position: absolute;
-  left: 50%;
-  top: -22px;
-  width: 12px;
-  height: 12px;
-  margin-left: -6px;
-  border: 1px solid #64748b;
-  border-radius: 50%;
-  background: #fff;
-  pointer-events: none;
-}
-
-.por-sel__rot::before {
-  content: '';
-  position: absolute;
-  left: 5px;
-  top: 12px;
-  width: 1px;
-  height: 10px;
-  background: #64748b;
-}
 
 .por-inspector {
   margin-top: 6px;
@@ -405,19 +1337,28 @@ body.is-por-printing .por-print {
     background: #fff !important;
   }
 
-  body.is-por-printing * {
-    visibility: hidden;
-  }
-
-  body.is-por-printing .por-print,
-  body.is-por-printing .por-print * {
-    visibility: visible;
+  /* Hide the live app without visibility:hidden — that still reserved layout
+     and produced a blank second PDF page. */
+  body.is-por-printing > *:not(.por-print) {
+    display: none !important;
   }
 
   body.is-por-printing .por-print {
-    position: absolute;
-    left: 0;
-    top: 0;
+    display: block !important;
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+  }
+
+  body.is-por-printing .por-print__page {
+    page-break-after: always;
+    break-after: page;
+    box-shadow: none !important;
+  }
+
+  body.is-por-printing .por-print__page:last-child {
+    page-break-after: auto;
+    break-after: auto;
   }
 
   body.is-por-printing .por-print__page,
@@ -428,3 +1369,750 @@ body.is-por-printing .por-print {
     transform: none !important;
   }
 }
+
+/* Fabric.js drawing surface (Stage 1). */
+.por-fabric-host,
+.por-fabric-host .canvas-container {
+  position: absolute !important;
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  z-index: 5;
+}
+.por-fabric-host canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+.por-fabric-host--print {
+  pointer-events: none;
+}
+/* View chrome stays clickable above the Fabric layer. */
+.por-view-frame__handle,
+.por-view-frame__move,
+.por-view-frame__label {
+  z-index: 8;
+  pointer-events: auto;
+}
+.por-view-frame__label {
+  pointer-events: none;
+}
+
+/* Stage 2 — format / text / context mini toolbar */
+.por-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 18px);
+  gap: 3px;
+  padding: 6px;
+}
+
+.por-picker__pop--colors {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 140px;
+  max-width: 220px;
+  grid-template-columns: none;
+}
+
+.por-picker__extras {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px 8px;
+  border-top: 1px solid #e5e1d8;
+}
+
+.por-picker__custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+.por-picker__custom input[type="color"] {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #c9c2b4;
+  background: #fff;
+}
+
+.por-picker__recent {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-height: 16px;
+}
+
+.por-dash {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-bottom: 1px solid #eee;
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.por-dash:hover {
+  background: #f3f4f6;
+}
+
+.por-weight__label {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: #6b7280;
+}
+
+.por-opacity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 2px;
+  font-size: 11px;
+  color: #4b5563;
+}
+
+.por-opacity__label {
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.por-opacity input[type="range"] {
+  width: 56px;
+}
+
+.por-font-select,
+.por-font-size {
+  height: 28px;
+  border: 1px solid #c9c2b4;
+  border-radius: 3px;
+  background: #fff;
+  font: inherit;
+  font-size: 12px;
+}
+
+.por-font-select {
+  max-width: 110px;
+}
+
+.por-font-size {
+  width: 48px;
+  padding: 0 4px;
+}
+
+.por-ctx {
+  position: fixed;
+  z-index: 10050;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  filter: drop-shadow(0 8px 18px rgba(15, 23, 42, 0.18));
+}
+
+.por-mini {
+  display: inline-flex;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid #c9c2b4;
+  border-radius: 4px 4px 0 0;
+  background: #fff;
+}
+
+.por-mini__btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 36px;
+  min-height: 32px;
+  padding: 2px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #0b1f33;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.por-mini__btn--icon {
+  flex-direction: column;
+  padding: 3px 5px 2px;
+}
+
+.por-mini__glyph {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.por-mini__glyph svg {
+  width: 16px;
+  height: 16px;
+}
+
+.por-mini__bar {
+  display: block;
+  width: 18px;
+  height: 4px;
+  margin-top: 1px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 1px;
+}
+
+.por-mini__chev {
+  font-size: 8px;
+  line-height: 1;
+  opacity: 0.65;
+}
+
+.por-mini__btn:hover {
+  border-color: #c9c2b4;
+  background: #f8fafc;
+}
+
+.por-ctx__menu {
+  position: static !important;
+  margin: 0;
+  border-radius: 0 0 4px 4px;
+  min-width: 220px;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid #c9c2b4;
+  border-top: 0;
+}
+
+.por-ctx__item {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 12px 5px 10px !important;
+  text-align: left;
+}
+
+.por-ctx__icon {
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: #374151;
+}
+
+.por-ctx__icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.por-ctx__label {
+  flex: 1 1 auto;
+}
+
+.por-ctx__chev {
+  margin-left: auto;
+  font-size: 10px;
+  opacity: 0.55;
+}
+
+.por-ctx__item:disabled,
+.por-ctx__item[aria-disabled="true"] {
+  opacity: 0.4;
+  color: #9ca3af;
+}
+
+.por-ctx__subwrap {
+  position: relative;
+}
+
+.por-ctx__submenu {
+  position: absolute;
+  left: 100%;
+  top: -4px;
+  min-width: 160px;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid #c9c2b4;
+  border-radius: 3px;
+  box-shadow: 4px 6px 16px rgba(15, 23, 42, 0.12);
+  z-index: 2;
+}
+
+.por-ctx__submenu[hidden] {
+  display: none !important;
+}
+
+/* Stage 3 — arrange / guides / selection pane / zoom */
+.por-zoom-slider {
+  width: 84px;
+  vertical-align: middle;
+}
+
+.por-stage--hand,
+.por-stage--hand .por-fabric-host,
+.por-stage--hand .upper-canvas {
+  cursor: grab !important;
+}
+
+.por-stage--hand:active,
+.por-stage--hand:active .upper-canvas {
+  cursor: grabbing !important;
+}
+
+.por-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(29, 78, 216, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(29, 78, 216, 0.08) 1px, transparent 1px);
+  background-size: calc(100% / 17) calc(100% / 11);
+}
+
+.por-guides {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+
+.por-guide {
+  position: absolute;
+  background: #f59e0b;
+  opacity: 0.85;
+}
+
+.por-guide--x {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+}
+
+.por-guide--y {
+  left: 0;
+  right: 0;
+  height: 1px;
+}
+
+.por-ruler {
+  position: absolute;
+  z-index: 7;
+  background: #f8fafc;
+  border: 1px solid #d1d5db;
+}
+
+.por-ruler--x {
+  left: 18px;
+  right: 0;
+  top: 0;
+  height: 16px;
+  cursor: row-resize;
+  background-image: repeating-linear-gradient(
+    to right,
+    #cbd5e1 0,
+    #cbd5e1 1px,
+    transparent 1px,
+    transparent 24px
+  );
+}
+
+.por-ruler--y {
+  top: 16px;
+  bottom: 0;
+  left: 0;
+  width: 16px;
+  cursor: col-resize;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    #cbd5e1 0,
+    #cbd5e1 1px,
+    transparent 1px,
+    transparent 24px
+  );
+}
+
+.por-selpane {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e1d8;
+}
+
+.por-selpane__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 180px;
+  overflow: auto;
+}
+
+.por-selpane__item {
+  display: grid;
+  grid-template-columns: 22px 1fr 22px 22px;
+  gap: 2px;
+  align-items: center;
+  margin: 0 0 2px;
+}
+
+.por-selpane__item.is-on .por-selpane__name {
+  background: #eff6ff;
+  border-color: #1d4ed8;
+  color: #1d4ed8;
+}
+
+.por-selpane__vis,
+.por-selpane__order,
+.por-selpane__name {
+  margin: 0;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.por-selpane__name {
+  text-align: left;
+  padding: 3px 6px;
+  border-color: #e5e1d8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.por-selpane__vis,
+.por-selpane__order {
+  width: 22px;
+  height: 22px;
+  color: #4b5563;
+}
+
+/* Stage 4 — page thumbs / pictures (PowerPoint slide list) */
+.por-page {
+  display: grid !important;
+  grid-template-columns: 18px 1fr;
+  grid-template-rows: auto auto;
+  gap: 4px 6px;
+  align-items: start;
+  text-align: left !important;
+  min-height: 64px;
+  padding: 6px !important;
+}
+
+.por-page__num {
+  grid-row: 1 / span 2;
+  font-size: 11px;
+  font-weight: 600;
+  color: #6b7280;
+  padding-top: 2px;
+}
+
+.por-page__thumb {
+  grid-column: 2;
+  width: 100%;
+  max-width: 120px;
+  height: 72px;
+  object-fit: cover;
+  border: 1px solid #c9c2b4;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+}
+
+.por-page.is-active .por-page__thumb {
+  outline: 2px solid #2b579a;
+  outline-offset: 1px;
+  border-color: #2b579a;
+}
+
+.por-page__thumb.is-empty {
+  background:
+    linear-gradient(#fff, #fff),
+    linear-gradient(45deg, #e5e7eb 25%, transparent 25%),
+    linear-gradient(-45deg, #e5e7eb 25%, transparent 25%);
+  background-size: auto, 10px 10px, 10px 10px;
+  background-position: 0 0, 0 0, 0 5px;
+}
+
+.por-page__label {
+  grid-column: 2;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #4b5563;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.por-page.is-dragging {
+  opacity: 0.55;
+}
+
+.por-page.is-drop {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 1px;
+}
+
+/* Request-only Format/Selection pane: sheet uses full width at rest; when the
+   pane opens, give it a real column so the title block is not covered. */
+.por-shell .rb-workspace {
+  position: relative;
+  grid-template-columns: 184px minmax(0, 1fr) !important;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.por-shell .rb-workspace:has(#por-panel:not([hidden])) {
+  grid-template-columns: 184px minmax(0, 1fr) min(280px, 32%) !important;
+}
+
+.por-shell .por-panel--flyout {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  width: auto;
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: stretch;
+  box-shadow: none;
+}
+
+/* Ribbon polish (Nov 12, 2026) — look only, nothing removed.
+   1) Shape Fill / Outline / Effects: the mini-toolbar rule .por-picker__btn--shape
+      (column, 36px wide) was also hitting the ribbon's labelled buttons, so icon,
+      label and chip stacked and overflowed each other. Lay them out as one row.
+   2) Shapes gallery: 6 columns x 2 rows so every shape shows without a clipped row.
+   3) A collapsed group reads as icon + name + chevron, like PowerPoint's. */
+.por-ribbon__stack--shape-style .por-picker {
+  display: flex;
+  width: 100%;
+}
+
+.por-ribbon__stack--shape-style .por-picker__btn--labelled {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-width: 124px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 6px;
+  gap: 5px;
+  overflow: hidden;
+  line-height: 1;
+}
+
+.por-ribbon__stack--shape-style .por-picker__btn--labelled .por-picker__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.por-ribbon__stack--shape-style .por-picker__btn--labelled .por-picker__chip {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 8px;
+  margin: 0;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 2px;
+}
+
+.por-ribbon__stack--shape-style .por-picker__btn--labelled .por-shapes__chev {
+  margin-left: auto;
+}
+
+.por-shapes__pop--docked {
+  min-width: 0;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+}
+
+.por-shapes__pop--docked .por-shapes__grid {
+  grid-template-columns: repeat(7, 26px);
+}
+
+.por-shapes--docked .por-shapes__btn {
+  min-height: 22px;
+}
+
+.por-ribbon__group--collapsible.is-collapsed > .por-ribbon__collapse-btn {
+  flex-direction: column;
+  justify-content: center;
+  min-width: 60px;
+  min-height: 58px;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.por-ribbon__group--collapsible.is-collapsed > .por-ribbon__collapse-btn .fluent-icon {
+  width: 26px;
+  height: 26px;
+}
+
+.por-shapes--docked {
+  min-width: 164px;
+}
+
+.por-shapes--docked .por-shapes__pop--docked {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Trim ~30px so the whole ribbon (Paragraph included) fits at 1440 wide. */
+.por-ribbon__stack--shape-style .por-picker__btn--labelled {
+  min-width: 116px;
+}
+
+.por-ribbon__stack--extras .por-opacity input[type="range"] {
+  width: 58px;
+}
+
+.por-ribbon__group {
+  padding-left: 3px;
+  padding-right: 3px;
+}
+
+/* 6 x 25px + gaps + padding fits the 164px docked gallery with no spill. */
+.por-shapes__pop--docked .por-shapes__grid {
+  grid-template-columns: repeat(6, 25px);
+}
+
+.por-shapes__pop--docked .por-iconbtn {
+  width: 25px;
+  height: 25px;
+  min-height: 25px;
+}
+
+/* Contour on the floor plan (Nov 12, 2026): contour is the base, the plan is
+   multiplied over it, both at the plan's extent. */
+.por-bg-stack {
+  position: relative;
+  display: flex;
+  max-width: 100%;
+  max-height: 100%;
+  align-items: center;
+  justify-content: center;
+}
+
+.por-bg-stack > .por-bg-contour {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  object-fit: fill;
+  z-index: 0;
+}
+
+.por-bg-stack > .por-bg-plan--over {
+  position: relative;
+  z-index: 1;
+}
+
+.por-bg-plan--over {
+  mix-blend-mode: multiply;
+}
+
+.por-view-frame > .por-bg-contour,
+.por-view-frame > .por-bg-plan--over {
+  mix-blend-mode: normal;
+}
+
+.por-view-frame > .por-bg-plan--over {
+  mix-blend-mode: multiply;
+}
+
+.por-contour-toggle {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 52px;
+  min-height: 52px;
+  padding: 2px 6px;
+  margin-right: 4px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  color: #0b1f33;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.por-contour-toggle:hover:not(:disabled) {
+  border-color: #c8c6c4;
+  background: #edebe9;
+}
+
+.por-contour-toggle.is-on {
+  border-color: #8a8886;
+  background: #d2e3f6;
+  color: #004578;
+}
+
+.por-contour-toggle:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Make room for the Contour button at 1440 wide. */
+.por-contour-toggle {
+  min-width: 46px;
+  margin-right: 0;
+  padding: 2px 4px;
+}
+
+.por-ribbon__large {
+  min-width: 44px;
+  padding: 2px 4px;
+}
+
+.por-ribbon__stack--extras .por-opacity input[type="range"] {
+  width: 44px;
+}
+
+/* Ribbon icon buttons 32 -> 29px so the whole ribbon fits at 1440 wide. */
+.por-ribbon__group .por-iconbtn {
+  width: 29px;
+}
+
+.por-ribbon .por-shapes__grid .por-iconbtn,
+.por-ribbon .por-shapes__pop--docked .por-iconbtn {
+  width: 25px;
+}
+
+/* Tabs with nothing behind them yet stay hidden (File, Draw, Design, View); a greyed tab reads as broken. */
+.por-tabs__tab[hidden] {
+  display: none;
+}
+
+/* Round A (Nov 17, 2026): quick-access undo/redo, highlight glyph, Slides group */
+.por-quick { display: inline-flex; gap: 2px; margin-left: auto; margin-right: 8px; }
+.por-hl-glyph { font: 700 13px Calibri, Arial, sans-serif; line-height: 1; }
+.por-swatch--none { grid-column: 1 / -1; width: auto; font-size: 12px; background: #fff; }
+.por-slide-plus { font-size: 18px; line-height: 1; }
+.por-weight[data-por-line-height] { min-width: 44px; text-align: center; }
+
+/* Round B: View tab swaps the ribbon body; [hidden] must beat the flex display. */
+.por-ribbon__pane[hidden],
+.por-ribbon__scroll[hidden],
+.por-ribbon__end[hidden] { display: none !important; }
+
+/* Round B: 19 gallery tools in three rows of seven, same footprint as before. */
+.por-shapes__pop--docked .por-shapes__grid { grid-template-columns: repeat(7, 21px); gap: 0; }
+.por-shapes__pop--docked { padding: 1px; }
+.por-shapes__pop--docked .por-iconbtn { width: 21px; height: 20px; min-height: 20px; padding: 1px; }

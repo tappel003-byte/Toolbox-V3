@@ -115,7 +115,9 @@
         references.push({ label: label, value: roundHundredth(raw), unit: 'in' });
       }
       if (corrected == null) return;
-      var insideExclusion = exclusionPolys.some(function (poly) {
+      // A reading kept off the surface (a drain, a watch reading) is left out the same way a
+      // point in an exclusion zone is: shown, never counted in high, low or range.
+      var insideExclusion = point.offSurface === true || point.isDrain === true || exclusionPolys.some(function (poly) {
         return pointInPolygon(point.x, point.y, poly);
       });
       if (insideExclusion) {
@@ -217,7 +219,7 @@
     }
     if (summary.referenceMessage) lines.push(summary.referenceMessage);
     var factor = Number(exaggeration);
-    if (isFinite(factor)) lines.push('Vertical exaggeration ' + factor.toFixed(1) + '×');
+    if (isFinite(factor)) lines.push('Vertical exaggeration ' + factor.toFixed(2) + '×');
     lines.push(summary.scaleNotice || SCALE_NOTICE);
     lines.push(summary.evidenceMessage || EVIDENCE_MESSAGE);
     return lines;
@@ -227,7 +229,7 @@
     extras = extras || {};
     summary = summary || {};
     var factor = Number(extras.exaggeration);
-    var exaggeration = isFinite(factor) ? Math.round(factor * 10) / 10 : null;
+    var exaggeration = isFinite(factor) ? Math.round(factor * 100) / 100 : null;
     return {
       levelName: summary.levelName || '',
       canvasId: extras.canvasId || '',

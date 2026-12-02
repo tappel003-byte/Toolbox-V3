@@ -83,7 +83,7 @@ Reading “Cloudflare is the authoritative File Cabinet” as “the cloud is th
 - Authenticated user + device checkout ownership
 - Check Out / Sync while checked out
 - Customer Files screen = on-device working area; File Cabinet is a dedicated `#/cabinet` browse/manage screen (closed card entry, search by name/address, Check Out returns to working area)
-- Check In / Send to File Cabinet from Customer Files ⋯ menu (sync/verify, release lease when checking in, remove that device’s own working copy — never cloud-delete). This does not delete another device’s local safety copy.
+- Check In / Send to File Cabinet as a visible action on Customer Files working rows (sync/verify, release lease when checking in, remove that device’s own working copy — never cloud-delete). This does not delete another device’s local safety copy.
 - Remove From This Device / Keep Local Copy / Archive as Revision — later small slice, not this stage
 - Take Over (explicit recovery) — **AUTHORIZED and built (Tim, Oct 22, 2026)**. A device that is lost, broken, or wiped still names itself as the holder in the Cabinet, and the job was stuck for everybody. See `DECISIONS.md` "Take Over, and getting a job out of the Cabinet"
 - Move to Trash from a File Cabinet row for a cloud-only job — **built (Tim, Oct 22, 2026)**. The Cabinet's existing Trash, reachable without checking the job out first
@@ -95,9 +95,9 @@ These items are the settled rule. They are outside the checkout-foundation in-sc
 - Quiet mirroring of the active working Customer File while online (device-loss protection only; not a second editor)
 - Sync Now truthful wording: “Sync complete.” / “Everything is already synced.” / failures are not success
 - A local copy that learns it is checked out elsewhere is gray/read-only and cannot mutate or sync over that file
-- One protected field checkpoint on deliberate Floor Survey or Distress Survey Save. Record the Distress principle here; do not change protected Distress capture inside a sync slice
+- One protected field checkpoint on deliberate Floor Survey or Distress Survey Save. Record the Distress principle here; do not change protected Distress capture inside a sync slice. **Distress checkpoint built as authorized parallel work** (easy win): deliberate Save → one `dsrec_*` replace-in-place snapshot; capture flow unchanged.
 
-This branch implements the quiet online mirror, the Sync Now wording, and the gray/read-only foreign-checkout lock. It does not implement the field checkpoint.
+This branch implements the quiet online mirror, the Sync Now wording, and the gray/read-only foreign-checkout lock. Floor’s recovery PDF remains the Floor checkpoint; Distress’s deliberate-Save checkpoint is no longer an outstanding principle-only item.
 
 ### Later small slice — not this milestone
 - After another device’s work is released and the File Cabinet copy is verified complete, the older device may offer Remove From This Device / Keep Local Copy / Archive as Revision

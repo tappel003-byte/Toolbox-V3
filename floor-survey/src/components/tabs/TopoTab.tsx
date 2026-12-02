@@ -17,7 +17,6 @@ import {
   patchCaptureSizes,
 } from "@/lib/capture-sizes";
 import {
-  planLockedImageSize,
   planLongSide,
   planProportionalSize,
   screenAnchoredImageSize,
@@ -28,7 +27,6 @@ import {
   POINT_SIZE_MAX,
   POINT_SIZE_MIN,
 } from "@/lib/point-style";
-import { STATS_PILL_COLORS, statsPillFont, statsPillPad, statsPillText } from "@/lib/stats-pill";
 import {
   DEFAULT_LABEL_SEAT,
   LABEL_GAP_DEFAULT,
@@ -41,6 +39,7 @@ import {
   type LabelSeatSelection,
   type LabelSide,
 } from "@/lib/label-seat";
+import { STATS_PILL_COLORS, statsPillFont, statsPillPad, statsPillText } from "@/lib/stats-pill";
 import { Switch } from "@/components/ui/switch";
 import { Input } from "@/components/ui/input";
 import { Undo2, X, SlidersHorizontal, Minus, Plus, ChevronDown, Hash, Eye, EyeOff } from "lucide-react";
@@ -63,6 +62,7 @@ import {
   saveFloor,
 } from "@/lib/db";
 import { pointsOutsideExclusions } from "@/lib/exclusions";
+import { SPECIAL_LABELS, isOffSurface, specialKindOf, specialNote } from "@/lib/special-points";
 import {
   areaCentroid,
   closedAreas,
@@ -179,16 +179,19 @@ interface Props {
    *
    * Reporting only. Nothing here changes what is drawn.
    */
-  onStats?: (stats: Array<{
-    areaId: string;
-    name: string;
-    hi: number;
-    lo: number;
-    delta: number;
-    decimalPlaces: number;
-    /** The colour scale's bands, low to high, for a page that draws its own. */
-    bands?: string[];
-  }>) => void;
+  onStats?: (
+    stats: Array<{
+      areaId: string;
+      name: string;
+      hi: number;
+      lo: number;
+      delta: number;
+      decimalPlaces: number;
+      /** The colour scale's bands, low to high, for a page that draws its own. */
+      bands?: string[];
+    }>,
+    info?: { specialNote: string | null },
+  ) => void;
   /** null = "All areas". Owned by the route so the stats pills stay in sync. */
   selectedAreaId?: string | null;
   onSelectedAreaIdChange?: (id: string | null) => void;
@@ -237,9 +240,14 @@ interface Props {
   hostStatsPillPx?: number;
   onHostStatsPillPxChange?: (px: number) => void;
   /**
-   * Report slides: draw the H / L / Δ pill on a one-boundary page when
-   * chromeOnPage would otherwise leave the canvas bare. Field Topo already
-   * draws the pill on every surface (including a lone one).
+   * Draw the H / L / delta pill on the canvas even when the level has a single
+   * boundary.
+   *
+   * In the field a lone surface uses the floating StatsChip instead, which is
+   * positioned against the browser window. A report slide is a page, not a
+   * window, so that pill has nowhere to live -- and a one-boundary level would
+   * be the only page in the book with no pill on it. With this on, one boundary
+   * is drawn exactly the way five are.
    */
   statsPillForSingleBoundary?: boolean;
   /**
@@ -381,7 +389,15 @@ function labelOffsetFor(
   text: string,
   fontPx: number,
   weight: string,
+  seat?: { seat: LabelSeatSelection; gapSteps?: number } | null,
 ): { dx: number; dy: number } {
+  // A seat chosen in Report Builder parks every label on this slide, over
+  // whatever the field nudged. It lives in the slide's settings, not on the point.
+  if (seat) {
+    const { w: seatW } = measureLabel(text, fontPx, weight);
+    const k = labelChromeK(fontPx);
+    return labelSeatOffset(seat.seat, seatW, fontPx, 4 * k, 2.5 * k, seat.gapSteps ?? LABEL_GAP_DEFAULT);
+  }
   if (p.labelDx !== undefined || p.labelDy !== undefined) {
     return { dx: p.labelDx ?? 0, dy: p.labelDy ?? 0 };
   }
@@ -399,16 +415,22 @@ function labelOffsetFor(
 }
 
 // Where the label sits (top-left corner) for a given point in image coords.
-function labelAnchor(p: SurveyPoint, fontPx: number, weight: string, text: string) {
-  const { dx, dy } = labelOffsetFor(p, text, fontPx, weight);
+function labelAnchor(
+  p: SurveyPoint,
+  fontPx: number,
+  weight: string,
+  text: string,
+  seat?: { seat: LabelSeatSelection; gapSteps?: number } | null,
+) {
+  const { dx, dy } = labelOffsetFor(p, text, fontPx, weight, seat);
   return { x: p.x + dx, y: p.y + dy };
 }
 
 /* ---------------------------------------------------------------------------
- * H / L / Δ stats pill — drawn on the Topo canvas for every boundary
- * (including a lone surface). Data draws the same pill on its canvas from
- * the same pillDx/pillDy offsets. Plan-locked: pans/zooms with the drawing;
- * Size −/+ sets the base (shared capture size key).
+ * H / L / Δ stats pill — drawn on the canvas for multi-area Topo only.
+ * One surface / one boundary uses the floating StatsChip instead, so the
+ * same readout is not drawn twice. Sized like point labels: chosen screen
+ * px holds when fit-scaled out, grows gently when zoomed in.
  * ------------------------------------------------------------------------- */
 
 export const DEFAULT_STATS_PILL_SIZE = 28;
@@ -422,24 +444,40 @@ export const DEFAULT_STATS_PILL_SIZE = 28;
  * as ~screen-px and not small). Point label size −/+ still scales it.
  * Legend / H/L/Δ / High/Low keep chromeSizeImg.
  */
-function pointLabelFontImg(
-  fontBase: number,
-  floor: Floor,
-  opts?: { presentation?: boolean; fitScale?: number },
-) {
-  const base = Math.max(1, fontBase);
-  if (opts?.presentation) {
-    return planProportionalSize(base, planLongSide(floor.planWidth, floor.planHeight));
-  }
-  return planLockedImg(base, opts?.fitScale && opts.fitScale > 0 ? opts.fitScale : 1);
+function pointLabelFontImg(fontBase: number, floor: Floor) {
+  return planProportionalSize(
+    Math.max(1, fontBase),
+    planLongSide(floor.planWidth, floor.planHeight),
+  );
 }
 
 /**
- * Chrome height in image coordinates (legend ticks, dots, etc.).
+ * Reading-dot radius in image coordinates.
  *
- * Report / presentation: fixed fraction of the plan.
- * Field: screen-anchored so working zoom keeps chrome readable — except the
- * H/L/Δ pill and reading dots/labels, which are plan-locked (see below).
+ * Always a fraction of the plan (plan-proportional), capture and report.
+ * Zooms with the canvas. Point size 6 stays a small mark on a fit overview —
+ * not the old label-fit formula that left ~8 CSS px blobs on a phone.
+ */
+function pointDotRadiusImg(dotBase: number, floor: Floor) {
+  return planProportionalSize(
+    Math.max(1, dotBase),
+    planLongSide(floor.planWidth, floor.planHeight),
+  );
+}
+
+/**
+ * The H / L / delta pill's drawn height, in image coordinates.
+ *
+ * Two modes, because the two surfaces genuinely want different things.
+ *
+ * In the field the pill is screen-anchored: you zoom into a plan to work and
+ * the numbers have to stay readable on the device in your hand. That is proven
+ * and it stays.
+ *
+ * On a page there is no screen to anchor to. A report slide, an export and a
+ * PDF are pictures, so the pill is a fixed fraction of the plan -- it scales
+ * with the drawing when the investigator resizes the topo, and it renders the
+ * same on a phone, a desktop and on paper.
  */
 function chromeSizeImg(
   base: number,
@@ -453,28 +491,13 @@ function chromeSizeImg(
   return screenAnchoredImageSize(base, viewScale);
 }
 
-/** Image-space size that zooms with the plan (capture), from fit scale. */
-function planLockedImg(base: number, fitScale: number) {
-  return planLockedImageSize(base, fitScale);
-}
-
-/**
- * H / L / Δ pill height in image coordinates.
- *
- * Plan-locked in the field and on report: pans and zooms with the drawing and
- * stays where it was placed. Size −/+ still sets the base.
- */
 function pillHeightImg(
   base: number,
   viewScale: number,
   presentation: boolean,
   floor: Floor,
-  fitScale?: number,
 ) {
-  if (presentation) {
-    return planProportionalSize(base, planLongSide(floor.planWidth, floor.planHeight));
-  }
-  return planLockedImg(base, fitScale && fitScale > 0 ? fitScale : viewScale);
+  return chromeSizeImg(base, viewScale, presentation, floor);
 }
 
 type PillSeg = { kind: "label" | "hi" | "lo" | "delta"; text: string; w: number };
@@ -501,10 +524,9 @@ function pillMetrics(h: number, label: string | null, hi: number, lo: number, de
 /**
  * Does the canvas carry the H / L / delta pill?
  *
- * Topo draws the pill on the plan for every boundary (including a lone
- * surface) so it pans, zooms, and stays where it was placed. Data mode still
- * uses the floating StatsChip. A report slide asks for the pill on one
- * boundary via forSingleBoundary when chromeOnPage leaves the canvas bare.
+ * The field app draws it per boundary when a level has more than one, and
+ * leaves a lone surface to the floating StatsChip. A report slide has no
+ * window to float against, so it asks for the pill on one boundary too.
  *
  * This is one function because the drawing and the hit test must agree: when
  * they disagree, a pill is drawn where it cannot be grabbed.
@@ -512,11 +534,10 @@ function pillMetrics(h: number, label: string | null, hi: number, lo: number, de
 function statsPillOnCanvas(
   settings: RenderSettings,
   areaCount: number,
-  _forSingleBoundary: boolean,
+  forSingleBoundary: boolean,
 ): boolean {
   if (settings.showStatsPill === false) return false;
-  // Field Topo: every surface, including a lone one (no floating StatsChip).
-  return areaCount >= 1;
+  return areaCount > 1 || (forSingleBoundary && areaCount === 1);
 }
 
 function pillCenter(area: TopoArea, live?: { dx: number; dy: number } | null) {
@@ -565,10 +586,9 @@ export function TopoTab({
   resizeCorners = false,
   allowContourLayer = false,
 }: Props) {
-  // Field Control panel and Report Builder rail share one tree:
-  // Contours | Readings → (Contours: Display/Colors/Lines; Readings: Show/
-  // Format/Accessories). Legend under Contours → Display; H/L under Readings
-  // → Accessories. Report Builder only changes the door (rail vs pill).
+  // Field Control panel: Contours | Readings. Legend lives under Contours →
+  // Display; H/L/Δ and High/Low live under Readings → Accessories (they come
+  // from the readings). Report Builder keeps its own rail (controlsOnly).
   const [openCorner, setOpenCorner] = useState<TrialDoorKey | null>(null);
   /** Hide floating field chrome; Clean pill stays so chrome can return. Local only. */
   const [cleanView, setCleanView] = useState(false);
@@ -576,9 +596,9 @@ export function TopoTab({
    * Last applied label seat (side×height, or Center). Highlight only — offsets
    * live on each point. Default Right+Bottom matches the long-standing park.
    */
-  const [labelSeat, setLabelSeat] = useState<LabelSeatSelection>(DEFAULT_LABEL_SEAT);
+  const [fieldLabelSeat, setLabelSeat] = useState<LabelSeatSelection>(DEFAULT_LABEL_SEAT);
   /** Gap −/+ off the dot for the current seat. Free drag still nudges one label. */
-  const [labelGapSteps, setLabelGapSteps] = useState(LABEL_GAP_DEFAULT);
+  const [fieldLabelGapSteps, setLabelGapSteps] = useState(LABEL_GAP_DEFAULT);
   /** Last parent tab, so Close then the pill returns to the same group. */
   const [lastTrialDoor, setLastTrialDoor] = useState<TrialDoorKey | null>(null);
   /** Which child tab is open per parent (visit memory only; not a setting). */
@@ -755,6 +775,19 @@ export function TopoTab({
         showHighLow: false,
       })
     : resolveSettings(settings);
+  // Report Builder (a host-owned mount): the seat is part of THIS slide's
+  // settings, saved with the report, and never written to the survey's
+  // readings. The field screen keeps it per point, as it always has.
+  const reportSeat =
+    settingsOwnedByHost && resolved.labelSeat
+      ? { seat: resolved.labelSeat, gapSteps: resolved.labelGapSteps }
+      : null;
+  const labelSeat: LabelSeatSelection = settingsOwnedByHost
+    ? resolved.labelSeat ?? DEFAULT_LABEL_SEAT
+    : fieldLabelSeat;
+  const labelGapSteps: number = settingsOwnedByHost
+    ? resolved.labelGapSteps ?? LABEL_GAP_DEFAULT
+    : fieldLabelGapSteps;
 
   // Persist legend scale/position per Customer File on this device (capture only).
   const legendHydratedRef = useRef(false);
@@ -918,8 +951,11 @@ export function TopoTab({
         decimalPlaces: resolved.decimalPlaces ?? 2,
         bands: bands.slice(),
       })),
+      // Report presentation leaves the drain/watch line off the plan; the
+      // title-block rail prints the same wording the field topo used to.
+      { specialNote: resolved.showLabels ? specialNote(points) : null },
     );
-  }, [areaTopos, resolved.decimalPlaces, resolved.palette, resolved.reversePalette]);
+  }, [areaTopos, points, resolved.decimalPlaces, resolved.palette, resolved.reversePalette, resolved.showLabels]);
 
   const canRender = areaTopos.length > 0;
   // Single-surface view (focused area, or only one area exists).
@@ -1001,7 +1037,7 @@ export function TopoTab({
 
   function hitDraggable(x: number, y: number): Hit | null {
     if (canvasStatsPill) {
-      const h = pillHeightImg(statsChipSize, viewScale, presentation, floor, fitScale);
+      const h = pillHeightImg(statsChipSize, viewScale, presentation, floor);
       const showLabel = true;
       const dec = resolved.decimalPlaces;
       for (let i = areaTopos.length - 1; i >= 0; i--) {
@@ -1053,17 +1089,14 @@ export function TopoTab({
     if (resolved.showPoints) {
       const fontBase = resolved.pointLabelFontSize;
       // Must match the drawn size exactly, or a tap lands beside the label.
-      const fontPx = pointLabelFontImg(fontBase, floor, {
-        presentation,
-        fitScale,
-      });
+      const fontPx = pointLabelFontImg(fontBase, floor);
       const dec = resolved.decimalPlaces;
       const weight = resolved.pointLabelWeight;
       const pad = 4 * labelChromeK(fontPx);
       for (const p of visiblePoints) {
         const text = p.value.toFixed(dec);
         const { w, h } = measureLabel(text, fontPx, weight);
-        const a = labelAnchor(p, fontPx, weight, text);
+        const a = labelAnchor(p, fontPx, weight, text, reportSeat);
         if (x >= a.x - pad && x <= a.x + w + pad && y >= a.y - pad && y <= a.y + h + pad) {
           return { kind: "label", point: p };
         }
@@ -1162,12 +1195,13 @@ export function TopoTab({
     seat: LabelSeatSelection,
     gapSteps: number = labelGapSteps,
   ) {
+    if (settingsOwnedByHost) {
+      onSettingsChange(resolveSettings({ ...resolved, labelSeat: seat, labelGapSteps: gapSteps }));
+      return;
+    }
     setLabelSeat(seat);
     setLabelGapSteps(gapSteps);
-    const fontPx = pointLabelFontImg(resolved.pointLabelFontSize, floor, {
-      presentation,
-      fitScale,
-    });
+    const fontPx = pointLabelFontImg(resolved.pointLabelFontSize, floor);
     const weight = resolved.pointLabelWeight;
     const chromeK = labelChromeK(fontPx);
     const padX = 4 * chromeK;
@@ -1208,7 +1242,8 @@ export function TopoTab({
     // Center stays on the dot; gap only walks side seats. Still remember the
     // step so leaving Center picks it up.
     if (labelSeat.mode === "center") {
-      setLabelGapSteps(next);
+      if (settingsOwnedByHost) onSettingsChange(resolveSettings({ ...resolved, labelSeat, labelGapSteps: next }));
+      else setLabelGapSteps(next);
       return;
     }
     applyLabelSeat(labelSeat, next);
@@ -1529,16 +1564,14 @@ export function TopoTab({
               let startDx = 0;
               let startDy = 0;
               if (hit.kind === "label") {
-                const fontPx = pointLabelFontImg(resolved.pointLabelFontSize, floor, {
-                  presentation,
-                  fitScale,
-                });
+                const fontPx = pointLabelFontImg(resolved.pointLabelFontSize, floor);
                 const text = hit.point.value.toFixed(resolved.decimalPlaces);
                 const off = labelOffsetFor(
                   hit.point,
                   text,
                   fontPx,
                   resolved.pointLabelWeight,
+                  reportSeat,
                 );
                 startDx = off.dx;
                 startDy = off.dy;
@@ -1822,6 +1855,7 @@ export function TopoTab({
                                       width: drawn.extent.w,
                                       height: drawn.extent.h,
                                       pointCount: drawn.pointCount,
+                                      surfaceSig: drawn.surfaceSig,
                                     });
                                     setLayerState("done");
                                     setLayerMessage(
@@ -2005,7 +2039,7 @@ export function TopoTab({
                   id: "show",
                   title: "Show",
                   body: (
-                    <div className="space-y-3">
+                    <div className="space-y-1">
                       <div className="grid grid-cols-2 gap-2">
                         <SwitchRow
                           label="Points"
@@ -2426,13 +2460,13 @@ function TrialFolderTabs({
             aria-controls="fs-cp-panel"
             tabIndex={on ? 0 : -1}
             onClick={() => onChange(d.key)}
-            className="min-h-10 min-w-0 flex-1 whitespace-nowrap rounded-t-[6px] border px-1 text-center text-xs leading-none"
+            className="min-h-11 min-w-0 flex-1 whitespace-nowrap rounded-t-[6px] border px-1 text-center text-xs leading-none"
             style={{
               marginBottom: -1,
-              backgroundColor: on ? TRIAL_NAVY : "#c5d8e4",
-              color: on ? "#fff" : TRIAL_NAVY,
+              backgroundColor: on ? TRIAL_NAVY : "#e5ebee",
+              color: on ? "#fff" : "#3d5c70",
               fontWeight: on ? 700 : 650,
-              borderColor: TRIAL_NAVY,
+              borderColor: on ? TRIAL_NAVY : TRIAL_LINE,
               borderBottomColor: on ? TRIAL_NAVY : TRIAL_LINE,
             }}
           >
@@ -2646,8 +2680,8 @@ function TrialSectionTabs({
               className="min-h-11 min-w-min flex-1 overflow-visible whitespace-nowrap rounded-t-[6px] border px-2 text-center text-xs leading-none"
               style={{
                 marginBottom: -1,
-                backgroundColor: on ? TRIAL_NAVY : "#c5d8e4",
-                color: on ? "#fff" : TRIAL_NAVY,
+                backgroundColor: on ? TRIAL_NAVY : "#e5ebee",
+                color: on ? "#fff" : "#3d5c70",
                 fontWeight: on ? 700 : 650,
                 borderColor: on ? TRIAL_NAVY : TRIAL_LINE,
               }}
@@ -3249,6 +3283,21 @@ function renderTopoBaseLayer(
   }
 }
 
+/** Gray ink for an off-surface reading's label, its tag word and the note under the map. */
+const SPECIAL_INK = "#374151";
+
+/** Type with a thin white outline, so it reads on any contour colour without a box behind it. */
+function haloText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, ink: string, haloPx: number) {
+  ctx.save();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = haloPx;
+  ctx.strokeStyle = "rgba(255,255,255,0.95)";
+  ctx.strokeText(text, x, y);
+  ctx.fillStyle = ink;
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
 // Top pass: points, point labels, high/low pins, legend. Meant to sit OVER the wall plan.
 export function renderTopoTop(
   ctx: CanvasRenderingContext2D,
@@ -3296,10 +3345,7 @@ export function renderTopoTop(
   // report stays plan-proportional. −/+ sets the size. Legend / pill /
   // High/Low keep chromeSizeImg.
   const fontBase = resolved.pointLabelFontSize;
-  const fontPx = pointLabelFontImg(fontBase, floor, {
-    presentation: !!overlay?.presentation,
-    fitScale,
-  });
+  const fontPx = pointLabelFontImg(fontBase, floor);
   // Label box chrome (pad / radius / stroke) tracks drawn fontPx.
   const chromeK = labelChromeK(fontPx);
   const weight = resolved.pointLabelWeight;
@@ -3307,14 +3353,9 @@ export function renderTopoTop(
 
   if (resolved.showPoints) {
     ctx.globalAlpha = resolved.pointsOpacity;
-    // Dot: same anchoring as the label, but keyed to the user's dot-size
-    // stepper (pointSize) instead of font size, so the stepper actually
-    // controls what's drawn.
-    const dotBase = overlay?.pointSize ?? 6;
-    // Dots plan-lock with the labels so zoom grows/shrinks both together.
-    const dotR = overlay?.presentation
-      ? planProportionalSize(dotBase, planLongSide(floor.planWidth, floor.planHeight))
-      : planLockedImg(dotBase, fitScale);
+    // Dot: plan-proportional (quiet on fit overview); −/+ still owns size.
+    const dotBase = overlay?.pointSize ?? 2;
+    const dotR = pointDotRadiusImg(dotBase, floor);
     const dotColor = overlay?.pointColor ?? "#dc2626";
     const padX = 4 * chromeK;
     const padY = 2.5 * chromeK;
@@ -3323,15 +3364,24 @@ export function renderTopoTop(
     // Dots always draw when points are on. Labels obey showLabels (Readings pill
     // and Control panel → Readings → Show).
     ctx.font = `${weight} ${fontPx}px sans-serif`;
+    // A reading kept off the surface (drain, watch) is written in parentheses, the way a value
+    // noted but not used is.
+    const labelTextOf = (p: SurveyPoint) => {
+      const t = p.value.toFixed(resolved.decimalPlaces);
+      return isOffSurface(p) ? `(${t})` : t;
+    };
+    const slideSeat = resolved.labelSeat
+      ? { seat: resolved.labelSeat, gapSteps: resolved.labelGapSteps }
+      : null;
     const offsetOf = (p: SurveyPoint, isLive: boolean) => {
       if (isLive) return { dx: live!.dx, dy: live!.dy };
-      const text = p.value.toFixed(resolved.decimalPlaces);
-      return labelOffsetFor(p, text, fontPx, weight);
+      const text = labelTextOf(p);
+      return labelOffsetFor(p, text, fontPx, weight, slideSeat);
     };
     const rectFor = (p: SurveyPoint) => {
       const isLive = !!(live && live.id === p.id);
       const { dx, dy } = offsetOf(p, isLive);
-      const w = ctx.measureText(p.value.toFixed(resolved.decimalPlaces)).width + padX * 2;
+      const w = ctx.measureText(labelTextOf(p)).width + padX * 2;
       return { x: p.x + dx - padX, y: p.y + dy - padY, w, h: fontPx + padY * 2 };
     };
     const visibleLabelIds = new Set<string>();
@@ -3374,7 +3424,7 @@ export function renderTopoTop(
 
       // label
       if (!resolved.showLabels || !visibleLabelIds.has(p.id)) continue;
-      const text = p.value.toFixed(resolved.decimalPlaces);
+      const text = labelTextOf(p);
       ctx.font = `${weight} ${fontPx}px sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -3401,19 +3451,56 @@ export function renderTopoTop(
         ctx.fillStyle = "#ffffff";
         ctx.fillText(text, cx, cy);
       } else {
-        if (resolved.pointLabelBackground === "white") {
-          ctx.fillStyle = "rgba(255,255,255,0.92)";
-          roundRectPath(ctx, tx - padX, ty - padY, pillW, pillH, radius);
-          ctx.fill();
+        // An off-surface reading (drain, watch) has no box at all: gray type with a thin white outline,
+        // in parentheses, so it is plainly not a data point on the surface (Tim, Nov 14, 2026).
+        if (isOffSurface(p)) {
+          haloText(ctx, text, cx, cy, SPECIAL_INK, 3 * chromeK);
+        } else {
+          if (resolved.pointLabelBackground === "white") {
+            ctx.fillStyle = "rgba(255,255,255,0.92)";
+            roundRectPath(ctx, tx - padX, ty - padY, pillW, pillH, radius);
+            ctx.fill();
+          }
+          if (resolved.pointLabelBackground !== "plain") {
+            ctx.lineWidth = 0.8 * chromeK;
+            ctx.strokeStyle = color;
+            roundRectPath(ctx, tx - padX, ty - padY, pillW, pillH, radius);
+            ctx.stroke();
+          }
+          ctx.fillStyle = color;
+          ctx.fillText(text, cx, cy);
         }
-        if (resolved.pointLabelBackground !== "plain") {
-          ctx.lineWidth = 0.8 * chromeK;
-          ctx.strokeStyle = color;
-          roundRectPath(ctx, tx - padX, ty - padY, pillW, pillH, radius);
-          ctx.stroke();
+      }
+      // The word for what it is goes under the number (Drain, Watch).
+      const kind = specialKindOf(p);
+      if (kind) {
+        ctx.font = `600 ${Math.max(6, fontPx * 0.72)}px sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        haloText(ctx, SPECIAL_LABELS[kind], cx, ty - padY + pillH + fontPx * 0.1, SPECIAL_INK, 2.5 * chromeK);
+      }
+    }
+    // One line under the map says what the parentheses mean, naming only what
+    // the level has. Field Topo keeps it on the drawing. A report figure /
+    // live Report Builder slide is presentation: the same line lives in the
+    // title-block rail so it does not sit on the plan (Tim, Nov 2026).
+    const noteText = resolved.showLabels && !overlay?.presentation
+      ? specialNote(points)
+      : null;
+    if (noteText && areaTopos.length) {
+      let minX = Infinity;
+      let maxY = -Infinity;
+      for (const at of areaTopos) {
+        for (const v of at.area.polygon) {
+          if (v.x < minX) minX = v.x;
+          if (v.y > maxY) maxY = v.y;
         }
-        ctx.fillStyle = color;
-        ctx.fillText(text, cx, cy);
+      }
+      if (Number.isFinite(minX) && Number.isFinite(maxY)) {
+        ctx.font = `600 ${fontPx}px sans-serif`;
+        ctx.textAlign = "left";
+        ctx.textBaseline = "top";
+        haloText(ctx, noteText, minX, maxY + fontPx * 0.7, SPECIAL_INK, 3 * chromeK);
       }
     }
     ctx.globalAlpha = 1;
@@ -3467,13 +3554,14 @@ export function renderTopoTop(
     }
   }
 
-  // One named pill per boundary on the plan (including a lone surface). Data
-  // mode still uses the floating StatsChip; Topo does not.
+  // One named pill per boundary. In the field a lone surface uses the floating
+  // StatsChip instead, so H / L / Δ is not drawn twice; a report slide asks for
+  // it here so one boundary looks the same as five.
   if (!overlay?.chromeOnPage &&
       statsPillOnCanvas(resolved, areaTopos.length, !!overlay?.pillForSingleBoundary)) {
     const livePill = overlay?.livePill ?? null;
     const base = overlay?.pillSize ?? DEFAULT_STATS_PILL_SIZE;
-    const h = pillHeightImg(base, viewScale, !!overlay?.presentation, floor, fitScale);
+    const h = pillHeightImg(base, viewScale, !!overlay?.presentation, floor);
     for (const at of areaTopos) {
       const live = livePill && livePill.id === at.area.id ? livePill : null;
       drawStatsPill(

@@ -123,6 +123,47 @@ const Sync = loadSyncModule();
 
 {
   const record = {
+    distress: {
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      pins: [{ id: 'p1', num: 1, photos: ['ph_live'], description: 'Live working pin' }],
+      drawings: [],
+      fieldCheckpointMediaId: 'dsrec_abc123',
+      fieldCheckpointUpdatedAt: '2026-01-01T00:00:00.000Z',
+    },
+  };
+  const payload = Sync.extractComponent(record, 'distress');
+  const media = Sync.mediaIdsForComponent(record, 'distress').sort();
+  const fromPayload = Sync._test.mediaIdsFromPayload(payload, 'distress').sort();
+  check(
+    'Distress field checkpoint media travels with the distress component',
+    media.join(',') === 'dsrec_abc123,ph_live' &&
+      fromPayload.join(',') === 'dsrec_abc123,ph_live' &&
+      Sync.distressCheckpointMediaIds(record).join(',') === 'dsrec_abc123',
+  );
+  // Check Out / pull applies the component as-is: working pins stay on the
+  // component. The checkpoint pointer is recovery material, not a second survey.
+  const applied = { id: 'cf-ckpt' };
+  Sync.applyComponent(applied, 'distress', payload);
+  check(
+    'Check Out does not promote the checkpoint into a different working survey',
+    applied.distress.pins[0].id === 'p1' &&
+      applied.distress.pins[0].photos[0] === 'ph_live' &&
+      applied.distress.fieldCheckpointMediaId === 'dsrec_abc123' &&
+      applied.distress.pins.length === 1,
+  );
+  check(
+    'Unsafe checkpoint media ids are rejected',
+    Sync.distressCheckpointMediaIds({
+      distress: { fieldCheckpointMediaId: 'dsrec_../no' },
+    }).length === 0 &&
+      Sync.distressCheckpointMediaIds({
+        distress: { fieldCheckpointMediaId: 'fsrec_not_distress' },
+      }).length === 0,
+  );
+}
+
+{
+  const record = {
     id: 'cf-import',
     customerUpdatedAt: '2026-01-01T00:00:00.000Z',
     planSetup: { updatedAt: '2026-01-01T00:00:00.000Z', canvases: [{ id: 'c', plan: { id: 'plan-import-1' } }] },

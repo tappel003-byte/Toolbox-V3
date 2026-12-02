@@ -30,6 +30,8 @@
     layout: null,
     /** Report-owned Picture Locations pin scale (never capture prefs). */
     pinScale: 1,
+    /** Per Distress canvasId: { cx, cy, zoom, rel } for Crop/Restore. */
+    cameras: {},
   };
   var fitObserver = null;
   var formatToolbar = null;
@@ -311,7 +313,12 @@
     return (first + ' ' + last).trim();
   }
 
-  function residenceTitle(name) {
+  /** A file with a company is titled by that company, as written, whatever its type (Tim, Nov 17, 2026: the
+   *  company was filled in and the title block still read "RVT Residence"); otherwise "<Last> Residence". */
+  function residenceTitle(name, record) {
+    if (record && typeof record.companyName === 'string' && record.companyName.trim()) {
+      return record.companyName.trim();
+    }
     var parts = String(name || '').trim().split(/\s+/).filter(Boolean);
     if (parts.length >= 2) return parts[parts.length - 1] + ' Residence';
     if (parts.length === 1) return parts[0] + ' Residence';
@@ -361,7 +368,12 @@
     };
   }
 
-  function photoLabel(displayNumber) {
+  function photoLabel(displayNumber, photo) {
+    if (photo && photo.quickCapture) {
+      return (photo.label && String(photo.label).trim()) || 'Quick Capture';
+    }
+    // Number(null) is 0 in JS — do not invent "Photo 00" for QC / missing nums.
+    if (displayNumber == null || displayNumber === '') return 'Photo';
     var n = Number(displayNumber);
     if (!isFinite(n)) return 'Photo';
     var raw = String(Math.round(n));
@@ -551,15 +563,46 @@
     return max;
   }
 
-  function captionsFromPhotos(photos, prior) {
+  // A caption starts as the Distress pin's wording and then belongs to the report. `seeds` remembers the
+  // wording each caption was copied from, so a caption nobody has typed in is still the pin's text and
+  // follows it when the pin is corrected in Distress (Tim, Nov 25, 2026: "I fixed it directly in the DS
+  // app"), while a caption somebody edited in Report Builder is never overwritten.
+  function captionsFromPhotos(photos, prior, seeds, backup) {
     var captions = prior && typeof prior === 'object' ? Object.assign({}, prior) : {};
+    seeds = seeds || {};
     (photos || []).forEach(function (photo) {
       if (!photo || !photo.key) return;
-      if (typeof captions[photo.key] !== 'string') {
-        captions[photo.key] = photo.seedText || '';
+      var key = photo.key;
+      var seed = photo.seedText || '';
+      if (typeof captions[key] !== 'string') {
+        captions[key] = seed;
+        seeds[key] = seed;
+      } else if (typeof seeds[key] === 'string') {
+        if (captions[key] === seeds[key] && seed !== seeds[key]) {
+          captions[key] = seed;
+          seeds[key] = seed;
+        }
+      } else {
+        // From before seeds were kept. It follows the pin from here on, which is what Distress is for (Tim, Nov 25,
+        // 2026: change it in DS and it should be in Report Builder). Wording that differs may have been typed in
+        // Report Builder, so it is kept in `backup` rather than thrown away.
+        if (captions[key] !== seed) {
+          if (backup && typeof backup[key] !== 'string') backup[key] = captions[key];
+          captions[key] = seed;
+        }
+        seeds[key] = seed;
       }
     });
     return captions;
+  }
+
+  function refreshCaptions(page, photos) {
+    page.reportText = page.reportText || {};
+    var seeds = Object.assign({}, page.reportText.captionSeeds || {});
+    var backup = Object.assign({}, page.reportText.captionBackup || {});
+    page.reportText.captions = captionsFromPhotos(photos, page.reportText.captions, seeds, backup);
+    page.reportText.captionSeeds = seeds;
+    if (Object.keys(backup).length) page.reportText.captionBackup = backup;
   }
 
   function buildPicturesPage(photos, figureNumber, pageId) {
@@ -580,9 +623,10 @@
         figureNumber: figureNumber,
         photoKeys: list.map(function (photo) { return photo.key; }),
       },
-      reportText: {
-        captions: captionsFromPhotos(list, null),
-      },
+      reportText: (function () {
+        var seeds = {};
+        return { captions: captionsFromPhotos(list, null, seeds), captionSeeds: seeds };
+      })(),
       evidence: null,
     };
   }
@@ -905,11 +949,7 @@
       kept.forEach(function (key) { knownKeys[key] = true; });
       page.meta = page.meta || {};
       page.meta.photoKeys = kept;
-      page.reportText = page.reportText || {};
-      page.reportText.captions = captionsFromPhotos(
-        kept.map(function (key) { return photoByKey[key]; }),
-        page.reportText.captions
-      );
+      refreshCaptions(page, kept.map(function (key) { return photoByKey[key]; }));
     });
 
     var newPhotos = photoList.filter(function (photo) {
@@ -929,11 +969,7 @@
           var fill = queue.splice(0, room);
           existingKeys = existingKeys.concat(fill.map(function (photo) { return photo.key; }));
           lastPictures.meta.photoKeys = existingKeys;
-          lastPictures.reportText = lastPictures.reportText || {};
-          lastPictures.reportText.captions = captionsFromPhotos(
-            existingKeys.map(function (key) { return photoByKey[key]; }),
-            lastPictures.reportText.captions
-          );
+          refreshCaptions(lastPictures, existingKeys.map(function (key) { return photoByKey[key]; }));
         }
       }
       if (queue.length) {
@@ -1374,7 +1410,7 @@
       cell.setAttribute('data-photo-key', photo.key || '');
       var frame = document.createElement('div');
       frame.className = 'rb-pictures-page__frame';
-      if (!evidenceImage(frame, photo.dataUrl, 'rb-pictures-page__image', photoLabel(photo.displayNumber))) {
+      if (!evidenceImage(frame, photo.dataUrl, 'rb-pictures-page__image', photoLabel(photo.displayNumber, photo))) {
         addLine(frame, 'rb-sheet__note', 'Photo not on this device');
       }
       if (showView) {
@@ -1382,19 +1418,19 @@
         viewBtn.type = 'button';
         viewBtn.className = 'rb-pictures-page__view';
         viewBtn.setAttribute('data-rb-photo-view', photo.key || '');
-        viewBtn.setAttribute('aria-label', 'View ' + photoLabel(photo.displayNumber));
+        viewBtn.setAttribute('aria-label', 'View ' + photoLabel(photo.displayNumber, photo));
         viewBtn.textContent = 'View';
         frame.appendChild(viewBtn);
       }
       cell.appendChild(frame);
       var label = document.createElement('figcaption');
       label.className = 'rb-pictures-page__label';
-      label.textContent = photoLabel(photo.displayNumber);
+      label.textContent = photoLabel(photo.displayNumber, photo);
       cell.appendChild(label);
       var caption = document.createElement('textarea');
       caption.className = 'rb-pictures-page__caption';
       caption.setAttribute('data-rb-caption', photo.key || '');
-      caption.setAttribute('aria-label', photoLabel(photo.displayNumber) + ' description');
+      caption.setAttribute('aria-label', photoLabel(photo.displayNumber, photo) + ' description');
       caption.rows = 3;
       caption.value = typeof captions[photo.key] === 'string'
         ? captions[photo.key]
@@ -1613,6 +1649,95 @@
     return out.trim() || String(text == null ? '' : text).trim();
   }
 
+  /**
+   * Customer Information owns contact identity on the title page (Tim, Nov 25,
+   * 2026). The first open used to seed name/email/phone/address into
+   * page.reportText and keepRich forever preferred that copy, so later edits
+   * in Customer Information never reached Prepared For / the address block.
+   * On every Report Builder open, rewrite those fields from the live file.
+   * Survey date, corrected note, and CONTENTS lines stay report-owned.
+   */
+  function coverPlain(value) {
+    var api = window.ToolboxReportText;
+    if (api && api.isModel(value)) return String(api.toPlain(value) || '').trim();
+    return String(value == null ? '' : value).trim();
+  }
+
+  function applyLiveCoverIdentity(pages, record) {
+    if (!record || !Array.isArray(pages)) return false;
+    var name = displayCustomerName(record) || '';
+    var email = typeof record.email === 'string' ? record.email.trim() : '';
+    var phone = typeof record.cellPhone === 'string' ? record.cellPhone.trim() : '';
+    var addrFull = fullAddress(record);
+    var parts = addressParts(addrFull);
+    var street = parts.street || '';
+    var cityLine = parts.cityLine || '';
+    var changed = false;
+    pages.forEach(function (page) {
+      if (!page || page.type !== 'cover') return;
+      page.meta = page.meta || {};
+      var nextAddress = street || displayAddress(record) || '';
+      if (page.meta.customerName !== name ||
+          page.meta.email !== email ||
+          page.meta.cellPhone !== phone ||
+          page.meta.address !== nextAddress ||
+          page.meta.addressFull !== addrFull) {
+        changed = true;
+      }
+      page.meta.customerName = name;
+      page.meta.email = email;
+      page.meta.cellPhone = phone;
+      page.meta.address = nextAddress;
+      page.meta.addressFull = addrFull;
+      if (name && page.title !== name) {
+        page.title = name;
+        changed = true;
+      } else if (name) {
+        page.title = name;
+      }
+      page.reportText = page.reportText && typeof page.reportText === 'object'
+        ? page.reportText
+        : {};
+      if (coverPlain(page.reportText.name) !== name ||
+          coverPlain(page.reportText.email) !== email ||
+          coverPlain(page.reportText.phone) !== phone ||
+          coverPlain(page.reportText.street) !== street ||
+          coverPlain(page.reportText.cityLine) !== cityLine) {
+        changed = true;
+      }
+      page.reportText.name = name;
+      page.reportText.email = email;
+      page.reportText.phone = phone;
+      page.reportText.street = street;
+      page.reportText.cityLine = cityLine;
+
+      // Survey date: Floor Survey owns it and it can be set after the report was
+      // assembled, so the cover reads it from the record on every open. The
+      // cover only captured it once at assembly, so a job whose date was set
+      // later printed a blank "Survey Date:" (Tim, Dec 2, 2026, Calvert).
+      // A date the investigator typed over on the cover is left alone: it is
+      // refreshed only while the cover still holds what was seeded.
+      var liveIso = record.floorSurvey && typeof record.floorSurvey.inspectionDate === 'string'
+        ? record.floorSurvey.inspectionDate.trim() : '';
+      var liveText = liveIso ? formatSurveyDate(liveIso, false) : '';
+      if (liveText) {
+        var heldDate = coverPlain(page.reportText.surveyDate);
+        var seededBefore = String(page.meta.coverSurveyDateSeeded || '') ||
+          (page.meta.floorSurveyDate ? formatSurveyDate(page.meta.floorSurveyDate, false) : '');
+        if (!heldDate || heldDate === seededBefore) {
+          if (heldDate !== liveText) changed = true;
+          page.reportText.surveyDate = liveText;
+          page.meta.coverSurveyDateSeeded = liveText;
+        }
+        if (page.meta.floorSurveyDate !== liveIso) {
+          page.meta.floorSurveyDate = liveIso;
+          changed = true;
+        }
+      }
+    });
+    return changed;
+  }
+
   function seedCoverText(page, pages) {
     var meta = (page && page.meta) || {};
     var prior = (page && page.reportText) || {};
@@ -1656,6 +1781,8 @@
         isDiscussion: !!(entry.isDiscussion || entry.type === 'section'),
       };
     });
+    // Identity: live Customer File meta (applyLiveCoverIdentity on open).
+    // keepRich still protects in-session cover edits after that stamp.
     return {
       name: keepRich(prior.name, meta.customerName || page.title || ''),
       email: keepRich(prior.email, meta.email || ''),
@@ -1935,6 +2062,53 @@
         });
       });
     });
+    // Tagged + downloaded Quick Capture photos live in pgg_photos_v1 (same
+    // store as Distress pin photos), keyed by id. Keys on the page are qc:<id>.
+    if (window.ToolboxReportEvidence &&
+        typeof window.ToolboxReportEvidence.listLocalQuickCapturePhotos === 'function') {
+      var qcList = window.ToolboxReportEvidence.listLocalQuickCapturePhotos(record) || [];
+      var getDistress = (typeof api.readDistressMedia === 'function')
+        ? api.readDistressMedia.bind(api)
+        : null;
+      for (var qci = 0; qci < qcList.length; qci += 1) {
+        var qc = qcList[qci];
+        if (!qc || !qc.key || !qc.id) continue;
+        var qcUrl = null;
+        if (getDistress) {
+          try { qcUrl = await getDistress(qc.id); } catch (err) { qcUrl = null; }
+        }
+        if (!qcUrl && window.ToolboxDB && typeof window.ToolboxDB.getMedia === 'function') {
+          try { qcUrl = await window.ToolboxDB.getMedia(qc.id); } catch (err2) { qcUrl = null; }
+        }
+        if (qcUrl && typeof qcUrl !== 'string') {
+          // Blob in the distress store — convert for the sheet.
+          try {
+            qcUrl = await new Promise(function (resolve, reject) {
+              var reader = new FileReader();
+              reader.onload = function () { resolve(String(reader.result || '')); };
+              reader.onerror = function () { reject(reader.error || new Error('read failed')); };
+              reader.readAsDataURL(qcUrl);
+            });
+          } catch (err3) {
+            qcUrl = null;
+          }
+        }
+        photoByKey[qc.key] = {
+          key: String(qc.key),
+          id: qc.id,
+          displayNumber: null,
+          dataUrl: typeof qcUrl === 'string' ? qcUrl : null,
+          seedText: qc.seedText || '',
+          location: '',
+          pinId: null,
+          pinNumber: null,
+          canvasId: null,
+          quickCapture: true,
+          label: qc.label || 'Quick Capture',
+          missing: !(typeof qcUrl === 'string' && qcUrl.indexOf('data:image/') === 0),
+        };
+      }
+    }
     var diagnostics = window.ToolboxDiagnostics && window.ToolboxDiagnostics.listReportFigures
       ? window.ToolboxDiagnostics.listReportFigures(record) : [];
     var result = [];
@@ -1949,7 +2123,7 @@
         var pAddr = addressParts(fullAddress(record) || displayAddress(record) || '');
         page.evidence = {
           customerName: pName,
-          residenceTitle: residenceTitle(pName),
+          residenceTitle: residenceTitle(pName, record),
           address: pAddr.street || displayAddress(record),
           addressCity: pAddr.cityLine || '',
           photos: keys.map(function (key) {
@@ -1975,7 +2149,7 @@
           var dName = displayCustomerName(record);
           var dAddr = addressParts(fullAddress(record) || displayAddress(record) || '');
           slide.customerName = dName;
-          slide.residenceTitle = residenceTitle(dName);
+          slide.residenceTitle = residenceTitle(dName, record);
           slide.address = dAddr.street || displayAddress(record);
           slide.addressCity = dAddr.cityLine || '';
           var dNorth = northForCanvas(canvasById(record, page.sourceRef));
@@ -1991,7 +2165,7 @@
           composed: false,
           chromeOnly: true,
           customerName: customerName,
-          residenceTitle: residenceTitle(customerName),
+          residenceTitle: residenceTitle(customerName, record),
           address: addrParts.street || displayAddress(record),
           addressCity: addrParts.cityLine || '',
           addressFull: addrFull,
@@ -2004,11 +2178,18 @@
         if (meta.imported && meta.compose && window.ToolboxFloorSurvey &&
             typeof window.ToolboxFloorSurvey.composeReportTopoFigureForPage === 'function') {
           try {
+            var attachScope = meta.scope || 'all';
+            var attachArea = meta.areaId || null;
+            if (attachArea && String(attachArea) === 'legacy') {
+              var attachResolved = resolveLegacyFloorScope(meta, record);
+              attachScope = attachResolved.scope;
+              attachArea = attachResolved.areaId;
+            }
             var composed = await window.ToolboxFloorSurvey.composeReportTopoFigureForPage(record, {
               canvasId: meta.canvasId,
               epochId: meta.epochId,
-              areaId: meta.areaId || null,
-              scope: meta.scope || 'all',
+              areaId: attachArea,
+              scope: attachScope,
             }, window.ToolboxDB && window.ToolboxDB.getMedia
               ? window.ToolboxDB.getMedia.bind(window.ToolboxDB)
               : null);
@@ -2017,7 +2198,7 @@
                 composed: true,
                 chromeOnly: false,
                 customerName: customerName,
-                residenceTitle: residenceTitle(customerName),
+                residenceTitle: residenceTitle(customerName, record),
                 address: addrParts.street || displayAddress(record),
                 addressCity: addrParts.cityLine || '',
                 addressFull: addrFull,
@@ -2272,6 +2453,14 @@
       pinScale: (typeof penLogUi.pinScale === 'number' && penLogUi.pinScale > 0)
         ? penLogUi.pinScale
         : 1,
+      // Per-level camera (Crop/Restore). Picture Locations carry the canvas
+      // on sourceRef (Floor Survey uses meta.canvasId). Continuation sheets
+      // share sourceRef, so they share the crop.
+      camera: (function () {
+        var cid = (page && page.sourceRef) || (page.meta && page.meta.canvasId) || '';
+        if (!cid || !penLogUi.cameras || typeof penLogUi.cameras !== 'object') return null;
+        return penLogUi.cameras[cid] || null;
+      })(),
       selectedPinId: penLogUi.selectedPinId,
       onNote: function (id, value, source) {
         if (typeof penLogUi.onNote === 'function') penLogUi.onNote(id, value, source);
@@ -2419,12 +2608,22 @@
     return { canvasId: canvasId, scope: scope, areaId: areaId, settings: settings };
   }
 
+  /** True once this key has been attempted (hit or empty miss). */
+  function legendKnown(key) {
+    return Object.prototype.hasOwnProperty.call(legendImages, key);
+  }
+
   /**
    * Make sure every colour scale these pages need has been painted.
    *
    * Called from renderPages, and it draws the pages again once pictures have
    * arrived. The cache is what stops that from going round for ever: the
    * second pass finds every scale already painted and asks for nothing.
+   *
+   * A failed or empty paint must still be recorded. Leaving the key absent
+   * made ensureFloorLegends re-queue the same jobs on every redraw → hundreds
+   * of empty-list rebuilds per open (Tim, Nov 23, 2026: pages rail snap /
+   * unselectable thumbs while legends thrashed).
    *
    * Multi-view sheets paint one legend set per view source/settings (GPT-027).
    */
@@ -2450,7 +2649,7 @@
           for (var i = 0; i < count; i += 1) {
             var key = legendKey(src.canvasId, src.areaId, src.scope, i, src.settings);
             urls.push(legendImages[key] || '');
-            if (!legendImages[key] && !legendPainting[key]) {
+            if (!legendKnown(key) && !legendPainting[key]) {
               wanted.push({
                 page: page, index: i, key: key, slot: vi,
                 canvasId: src.canvasId, areaId: src.areaId, settings: src.settings,
@@ -2472,7 +2671,7 @@
       for (var j = 0; j < countOne; j += 1) {
         var keyOne = legendKey(srcOne.canvasId, srcOne.areaId, srcOne.scope, j, srcOne.settings);
         urlsOne.push(legendImages[keyOne] || '');
-        if (!legendImages[keyOne] && !legendPainting[keyOne]) {
+        if (!legendKnown(keyOne) && !legendPainting[keyOne]) {
           wanted.push({
             page: page, index: j, key: keyOne, slot: 0,
             canvasId: srcOne.canvasId, areaId: srcOne.areaId, settings: srcOne.settings,
@@ -2493,12 +2692,15 @@
         settings: job.settings || null,
       }).then(function (painted) {
         delete legendPainting[job.key];
-        if (painted && painted.dataUrl) legendImages[job.key] = painted.dataUrl;
+        // Record the attempt even when empty so the next pass does not re-queue.
+        legendImages[job.key] = (painted && painted.dataUrl) || '';
       }).catch(function () {
         delete legendPainting[job.key];
+        legendImages[job.key] = '';
       });
     })).then(function () {
-      if (typeof redraw === 'function') redraw();
+      var gained = wanted.some(function (job) { return !!legendImages[job.key]; });
+      if (gained && typeof redraw === 'function') redraw();
     });
   }
 
@@ -2561,8 +2763,8 @@
       onSettingsChange: function (next) {
         if (host.hooks && host.hooks.onSettingsChange) host.hooks.onSettingsChange(next, n);
       },
-      onStats: function (stats) {
-        if (host.hooks && host.hooks.onStats) host.hooks.onStats(stats, n);
+      onStats: function (stats, info) {
+        if (host.hooks && host.hooks.onStats) host.hooks.onStats(stats, n, info);
       },
       onReady: function (info) {
         if (host.hooks && host.hooks.onReady) host.hooks.onReady(info, n);
@@ -2672,8 +2874,18 @@
     var stats = page.type === 'floor' && meta.imported
       ? (live && live.length ? live : (Array.isArray(ev.stats) ? ev.stats.filter(Boolean) : []))
       : [];
+    // A whole-level sheet over ONE boundary takes that boundary's live name.
+    // It was stored as the level's name ("Floor Plan") when the report was first
+    // assembled, so a boundary named afterwards -- "Main Floor" -- reached the
+    // readings list but never the drawing title (Tim, Dec 2, 2026, Calvert
+    // Figure 1). Several boundaries together stay "Combined".
+    var liveOne = stats.length === 1 && stats[0] && typeof stats[0].name === 'string'
+      ? stats[0].name.trim() : '';
+    var liveOneIsNamed = !!liveOne && !/^boundary\s*\d*$/i.test(liveOne) && liveOne.toLowerCase() !== 'legacy';
     var scopeTitle = meta.scope === 'all'
-      ? (meta.scopeTitle || 'Combined')
+      ? ((liveOneIsNamed && !isCombinedScopeTitle(meta.scopeTitle))
+        ? liveOne
+        : (meta.scopeTitle || 'Combined'))
       : ((stats.length === 1 && stats[0].name) || meta.scopeTitle || meta.levelName || '');
     var title;
     if (page.type === 'floor') {
@@ -2688,7 +2900,13 @@
     }
     var rawDate = page._surveyDate || meta.surveyDate || ev.surveyDate || '';
     var dateText = formatSurveyDate(rawDate, true);
+    var siteLayout = page._bookFloorLayout;
+    var siteInRail = page.type === 'floor' && meta.imported && !meta.hideOverview && !!page._overviewUrl &&
+      !!(siteLayout && siteLayout.overview && siteLayout.overview.rail);
     return api.render({
+      // The aerial view, when it has been put in the title block above the figure number.
+      siteViewUrl: siteInRail ? page._overviewUrl : '',
+      siteViewControl: !!(opts && opts.noteEditable),
       // A compass belongs on a drawing of the building. A sheet of
       // photographs, or of property details, is not oriented to anything.
       north: page.type === 'floor' || page.type === 'distress',
@@ -2712,6 +2930,8 @@
         (page.type === 'floor' ? '\u2014' : ''),
       correctedNote: page.type === 'floor' ? 'Corrected for flooring differences' : '',
       stats: stats,
+      // Drain/watch line: title block, not on the plan (presentation compose).
+      specialNote: page.type === 'floor' ? (page._specialNote || '') : '',
       note: text.railNote || '',
       noteEditable: !!(opts && opts.noteEditable),
       // Tim: "All text on the rail needs to be editable by the user." Every
@@ -2806,7 +3026,11 @@
       if (page.meta && page.meta.imported) margin.classList.add('rb-sheet__margin--topo-bleed');
       var fl = window.ToolboxReportFloorLayout;
       if (fl && typeof fl.renderPage === 'function') {
-        var imported = !!(page.meta && page.meta.imported && page.evidence && page.evidence.figure);
+        // Editor import state is meta.imported. The live Floor Survey host
+        // draws the slide; a static evidence.figure PNG is optional (print
+        // stills / thumbs). Requiring the PNG here showed the Import stub
+        // whenever one-shot compose failed, even after auto-import.
+        var imported = !!(page.meta && page.meta.imported);
         // ONE layout record for the whole report. The slide used to keep a
         // copy of its own, with the book's behind it and a factory default
         // behind that -- three places holding one answer, and whichever was
@@ -2828,8 +3052,19 @@
           // What a slide draws when the live view is on another slide. Only
           // the printed deck has one, and only for the slides that need it.
           stillTopo: thumb ? null : function (p, slot) {
+            var at = Number(slot) || 0;
             var shots = p && p._printTopo;
-            return shots ? (shots[Number(slot) || 0] || '') : '';
+            var url = shots ? (shots[at] || '') : '';
+            if (url) return url;
+            // Live editor can keep meta.imported without a one-shot PNG
+            // (auto-import). Print usually fills _printTopo; if a slot was
+            // missed, prefer the stored evidence figure over the unavailable
+            // note (Tim, Nov 24, 2026 — blank Floor slides with legend/pill).
+            if (at === 0 && p && p.evidence && p.evidence.figure &&
+                typeof p.evidence.figure.dataUrl === 'string') {
+              return p.evidence.figure.dataUrl;
+            }
+            return '';
           },
           topoSlots: thumb ? 1 : floorSlotsForPage(page),
           topoActiveSlot: thumb ? 0 : floorActiveSlotForPage(page),
@@ -2989,7 +3224,7 @@
   }
 
   function persistableDocument(pages, activePageId, prior, floorLayout, coverLayout, brandBox,
-    floorCamera, floorView, floorFramed, discussionBox, penLogLayout, northRotation, draft) {
+    floorCamera, floorView, floorFramed, discussionBox, penLogLayout, northRotation, draft, penLogCameras) {
     var notes = collectPenLogNotes(pages);
     if ((!notes || !Object.keys(notes).length) && prior && prior.penLog && prior.penLog.notes) {
       notes = prior.penLog.notes;
@@ -3008,6 +3243,21 @@
         schemaVersion: 1,
         notes: notes,
       };
+    }
+    var cameras = penLogCameras || (prior && prior.penLogCameras);
+    if (cameras && typeof cameras === 'object') {
+      var cleaned = {};
+      var penApiCam = window.ToolboxPenLog;
+      Object.keys(cameras).forEach(function (cid) {
+        if (!cid) return;
+        var cam = penApiCam && penApiCam.normalizeCamera
+          ? penApiCam.normalizeCamera(cameras[cid])
+          : cameras[cid];
+        if (!cam) return;
+        if (penApiCam && penApiCam.isDefaultCamera && penApiCam.isDefaultCamera(cam)) return;
+        cleaned[cid] = cam;
+      });
+      if (Object.keys(cleaned).length) doc.penLogCameras = cleaned;
     }
     var flApi = window.ToolboxReportFloorLayout;
     if (floorLayout && flApi) {
@@ -3121,6 +3371,239 @@
     return next;
   }
 
+  /**
+   * The id "legacy" is Floor Survey's id for the single outer boundary of a
+   * level that has no named areas, and that boundary is called "Boundary 1".
+   * It is NOT a name: a surveyor can also name the first boundary "Main Floor"
+   * and it keeps the id "legacy". Haddow (Tim, Dec 1, 2026): the editor drew
+   * Main Floor from that id, but every report helper treated id "legacy" as
+   * synthetic, so Print/Present could not find the boundary and drew Combined
+   * under the Main Floor title. Only an unnamed / "Boundary N" legacy area is
+   * synthetic.
+   */
+  function isSyntheticLegacyArea(area) {
+    if (!area || String(area.id) !== 'legacy') return false;
+    var name = String(area.name || '').trim();
+    return !name || /^boundary\s*\d+$/i.test(name);
+  }
+
+  /**
+   * Named closed areas on a Floor Survey layer (never invents id "legacy").
+   */
+  function namedClosedAreasForCanvas(record, canvasId, epochId) {
+    if (!record || !canvasId) return [];
+    var floor = record.floorSurvey;
+    if (!floor) return [];
+    var ep = epochId == null || epochId === '' ? '' : String(epochId);
+    var layer = null;
+    if ((floor.id || 'current') === ep && floor.byCanvasId) {
+      layer = floor.byCanvasId[canvasId] || null;
+    }
+    if (!layer) {
+      var groups = ['epochs', 'sessions', 'surveys'];
+      for (var g = 0; g < groups.length && !layer; g += 1) {
+        var list = floor[groups[g]];
+        if (!Array.isArray(list)) continue;
+        for (var i = 0; i < list.length; i += 1) {
+          var entry = list[i];
+          if (!entry || entry.id !== ep) continue;
+          layer = (entry.byCanvasId && entry.byCanvasId[canvasId]) || null;
+          break;
+        }
+      }
+    }
+    if (!layer && floor.byCanvasId && floor.byCanvasId[canvasId] &&
+        (ep === 'current' || !ep || ep === String(floor.id || ''))) {
+      layer = floor.byCanvasId[canvasId];
+    }
+    if (!layer || !Array.isArray(layer.areas)) return [];
+    return layer.areas.filter(function (area) {
+      return area && area.id && !isSyntheticLegacyArea(area) &&
+        Array.isArray(area.polygon) && area.polygon.length >= 3;
+    });
+  }
+
+  function matchNamedAreaByTitle(areas, title) {
+    var want = String(title || '').trim().toLowerCase();
+    if (!want || /^combined(\s+view)?$/i.test(want) || /^boundary\s*\d+$/i.test(want)) {
+      return null;
+    }
+    for (var i = 0; i < areas.length; i += 1) {
+      var name = String((areas[i] && areas[i].name) || '').trim().toLowerCase();
+      if (name && name === want) return areas[i];
+    }
+    return null;
+  }
+
+  function isCombinedScopeTitle(title) {
+    return /^combined(\s+view)?$/i.test(String(title || '').trim());
+  }
+
+  function floorTitleAreaName(page) {
+    var raw = '';
+    if (page && typeof page.title === 'string') raw = page.title;
+    else if (page && typeof page.tocTitle === 'string') raw = page.tocTitle;
+    raw = String(raw || '').replace(/^Floor Level Survey\s*[—–-]\s*/i, '').trim();
+    if (raw && !isCombinedScopeTitle(raw)) return raw;
+    var rail = page && typeof page.railLabel === 'string' ? page.railLabel : '';
+    // "Floor · Main Floor" or "Floor · Floor Plan · Combined"
+    var parts = String(rail || '').split('·').map(function (p) { return p.trim(); });
+    if (parts.length >= 2) {
+      var last = parts[parts.length - 1];
+      if (last && !isCombinedScopeTitle(last) && !/^floor$/i.test(last)) return last;
+    }
+    return '';
+  }
+
+  function areaById(areas, id) {
+    if (!id) return null;
+    for (var i = 0; i < (areas || []).length; i += 1) {
+      if (areas[i] && String(areas[i].id) === String(id)) return areas[i];
+    }
+    return null;
+  }
+
+  /**
+   * Resolve synthetic areaId "legacy" (or a Combined page that still carries a
+   * named-boundary title) onto the right scope.
+   *
+   * The Nov 24 Print fix remapped every legacy id to Combined so stills would
+   * compose when named areas exist. That also rewrote Main Floor / Garage
+   * boundary pages into Combined while leaving their titles alone — Tim,
+   * Nov 25, 2026: "this is combined not main floor". Prefer the named area
+   * whose name matches scopeTitle; only fall back to Combined for true
+   * whole-level legacy (no name match / no named areas).
+   */
+  function resolveLegacyFloorScope(meta, record) {
+    var areas = namedClosedAreasForCanvas(
+      record,
+      meta && meta.canvasId,
+      meta && meta.epochId
+    );
+    if (!areas.length) {
+      return { scope: 'all', areaId: null };
+    }
+    // A real, named boundary that kept the id "legacy" (Haddow: "Main Floor"):
+    // asking for "legacy" means exactly that boundary, whatever the title says.
+    for (var li = 0; li < areas.length; li += 1) {
+      if (areas[li] && String(areas[li].id) === 'legacy') {
+        return { scope: 'area', areaId: 'legacy' };
+      }
+    }
+    var scopeTitle = meta && meta.scopeTitle;
+    if (isCombinedScopeTitle(scopeTitle)) {
+      return { scope: 'all', areaId: null };
+    }
+    var hit = matchNamedAreaByTitle(areas, scopeTitle);
+    if (hit) return { scope: 'area', areaId: hit.id };
+    return { scope: 'all', areaId: null };
+  }
+
+  function applyFloorScope(target, next) {
+    if (!target || !next) return false;
+    var beforeScope = target.scope || 'all';
+    var beforeArea = target.areaId == null ? '' : String(target.areaId);
+    var afterArea = next.areaId == null ? '' : String(next.areaId);
+    if (beforeScope === next.scope && beforeArea === afterArea) return false;
+    target.scope = next.scope;
+    target.areaId = next.areaId;
+    return true;
+  }
+
+  /**
+   * Migrate / repair Floor pages whose source still says synthetic "legacy"
+   * or that were wrongly collapsed to Combined while keeping a boundary title.
+   *
+   * Haddow (Tim, Nov 25, 2026): Figure 1 started Combined; View source → Main
+   * Floor looked saved, then reopen put View source back on Combined while the
+   * sheet title still said Main Floor. Combined-only heal on scopeTitle fought
+   * the title and left meta.scope=all under a boundary name. Prefer an explicit
+   * areaId, then a title/rail that names a boundary, then Combined scopeTitle.
+   * Sole view must match that resolved sheet identity. Multi-view keeps per-view
+   * sources.
+   */
+  function migrateLegacyFloorAreaPages(pageList, record) {
+    var changed = false;
+    (pageList || []).forEach(function (page) {
+      if (!page || page.type !== 'floor' || !page.meta) return;
+      var meta = page.meta;
+      var areas = namedClosedAreasForCanvas(record, meta.canvasId, meta.epochId);
+      var next = null;
+      var namedFromTitle = matchNamedAreaByTitle(areas, floorTitleAreaName(page));
+      var namedFromScope = matchNamedAreaByTitle(areas, meta.scopeTitle);
+      var explicitArea = (meta.scope === 'area' && meta.areaId && areaById(areas, meta.areaId))
+        ? areaById(areas, meta.areaId)
+        : null;
+
+      if (explicitArea) {
+        next = { scope: 'area', areaId: explicitArea.id };
+        if (isCombinedScopeTitle(meta.scopeTitle) || !meta.scopeTitle) {
+          meta.scopeTitle = explicitArea.name || meta.scopeTitle;
+          changed = true;
+        }
+      } else if (meta.areaId && String(meta.areaId) === 'legacy') {
+        next = resolveLegacyFloorScope(meta, record);
+      } else if (namedFromScope) {
+        next = { scope: 'area', areaId: namedFromScope.id };
+      } else if (namedFromTitle) {
+        // Title/rail says Main Floor (etc.) while scopeTitle still says Combined
+        // View — keep the boundary the investigator already named on the sheet.
+        next = { scope: 'area', areaId: namedFromTitle.id };
+        meta.scopeTitle = namedFromTitle.name;
+        changed = true;
+      } else if (isCombinedScopeTitle(meta.scopeTitle)) {
+        next = { scope: 'all', areaId: null };
+      } else if ((meta.scope || 'all') === 'all' && !meta.areaId &&
+                 areas.length && namedFromScope) {
+        next = { scope: 'area', areaId: namedFromScope.id };
+      }
+      if (next && applyFloorScope(meta, next)) changed = true;
+
+      // A whole-level sheet whose single boundary was named after the report was
+      // assembled still carries the level's name in its titles. Bring the stored
+      // titles (sheet, contents, rail label) up to the boundary's name so every
+      // place agrees. Only when the stored name is the level's own generated one.
+      if ((meta.scope || 'all') === 'all' && !meta.areaId && areas.length === 1 &&
+          !isCombinedScopeTitle(meta.scopeTitle)) {
+        var onlyName = String(areas[0].name || '').trim();
+        var storedName = String(meta.scopeTitle || '').trim();
+        var levelOwn = String(meta.levelName || '').trim();
+        if (onlyName && storedName !== onlyName && (!storedName || storedName === levelOwn)) {
+          meta.scopeTitle = onlyName;
+          page.title = 'Floor Level Survey — ' + onlyName;
+          page.tocTitle = page.title;
+          page.railLabel = 'Floor · ' + onlyName;
+          changed = true;
+        }
+      }
+
+      if (Array.isArray(meta.views)) {
+        var soleView = meta.views.length === 1;
+        var sheetScope = {
+          scope: (meta.scope || 'all') === 'area' ? 'area' : 'all',
+          areaId: (meta.scope || 'all') === 'area' ? (meta.areaId || null) : null,
+        };
+        meta.views.forEach(function (view) {
+          if (!view) return;
+          var viewNext = null;
+          if (view.areaId && String(view.areaId) === 'legacy') {
+            viewNext = resolveLegacyFloorScope({
+              canvasId: view.canvasId || meta.canvasId,
+              epochId: view.epochId != null ? view.epochId : meta.epochId,
+              scopeTitle: meta.scopeTitle,
+              levelName: meta.levelName,
+            }, record);
+          } else if (soleView) {
+            // One view on the sheet — it is the sheet identity.
+            viewNext = sheetScope;
+          }
+          if (viewNext && applyFloorScope(view, viewNext)) changed = true;
+        });
+      }
+    });
+    return changed;
+  }
+
   function savedReportPages(record) {
     var doc = record && (record.reportBuilder || record.report);
     if (!doc || typeof doc !== 'object') return null;
@@ -3218,6 +3701,9 @@
     // never read capture ds-capture-sizes. Default 1 = proven 11×17 diameter.
     var penLogPinScale = 1;
     var penLogPinScaleSeeded = false;
+    // Crop/Restore camera per Distress level (canvasId). Unlike Floor Survey's
+    // one book camera, each Picture Locations level has its own plan image.
+    var penLogCameras = {};
     // Set on open when the cover held another job's aerial and it was dropped.
     var coverOverviewDropped = false;
     // One camera for every Floor Survey slide: the same part of the plan at the
@@ -3654,6 +4140,9 @@
       if (!chromeSizeHud) return;
       var t = event.target;
       if (t && t.closest && t.closest('[data-accessory-size-hud]')) return;
+      // A press on the same box that opened it toggles it (the box's own handler closes it).
+      var sameBox = t && t.closest && t.closest('[data-rb-floor-kind="' + chromeSizeHud.kind + '"]');
+      if (sameBox) return;
       dismissChromeSizeHud();
     }, true);
 
@@ -3766,7 +4255,8 @@
         discussionBox,
         penLogBoxLayout,
         reportNorth,
-        draftStamp
+        draftStamp,
+        penLogCameras
       );
       // Keep notes and pinScale together on reportBuilder.penLog.
       // Use this mount's own penLogPinScale / priorDoc only — never the shared
@@ -3792,6 +4282,7 @@
       // a previous Customer File) must not overwrite the live job's scale.
       if (token === mountGeneration) {
         penLogUi.pinScale = doc.penLog.pinScale;
+        penLogUi.cameras = penLogCameras || {};
       }
       workingRecord.reportBuilder = doc;
       workingRecord.updatedAt = doc.updatedAt;
@@ -4250,6 +4741,12 @@
       }
       lastRenderedId = activeId;
       var current = pages[index];
+      // Keep the pages list where the investigator left it. renderPages used
+      // to empty #rb-page-list on every pass (legend paint, autosave, thumb
+      // click, Fit…), which resets scrollTop to 0 — so the scrollbar arrow
+      // looked broken ("goes down, then jumps to the top") and lower slides
+      // could not be kept in view long enough to select (Tim, Nov 23, 2026).
+      var listScrollTop = listEl ? listEl.scrollTop : 0;
       listEl.textContent = '';
       pages.forEach(function (item, pageIndex) {
         var button = document.createElement('button');
@@ -4282,6 +4779,17 @@
         });
         listEl.appendChild(button);
       });
+      listEl.scrollTop = listScrollTop;
+      // If the active thumb sat outside the restored viewport (Earlier/Later,
+      // or a jump), bring it into view without yanking the list to the top.
+      var activeBtn = listEl.querySelector('.rb-thumb.is-active');
+      if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+        var listRect = listEl.getBoundingClientRect();
+        var btnRect = activeBtn.getBoundingClientRect();
+        if (btnRect.top < listRect.top - 1 || btnRect.bottom > listRect.bottom + 1) {
+          activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        }
+      }
 
       if (current && current.type === 'floor') {
         var curOwn = current.meta && current.meta.ownLayout;
@@ -4467,19 +4975,36 @@
             // numbers, so they come from the same place: whatever the drawing
             // is drawing right now. Read from evidence stored at import, the
             // rail said 9.40 / 8.10 beside a pill reading 9.80 / 8.20.
-            onStats: function (stats, from) {
+            onStats: function (stats, from, info) {
               var live = Array.isArray(stats) ? stats : [];
               page._viewStats = page._viewStats || {};
               // Keep the boundary array; layout picks the stats object for the pill.
               page._viewStats[Number(from) || 0] = live;
               // Rail quotes the selected view.
               if ((Number(from) || 0) !== floorSlot(page)) return;
+              // Drain/watch wording for the title-block rail (off the plan in
+              // presentation). Same string Field Topo used to draw under the map.
+              var nextNote = info && Object.prototype.hasOwnProperty.call(info, 'specialNote')
+                ? (info.specialNote || null)
+                : (page._specialNote || null);
               var before = JSON.stringify(page._liveStats || null);
-              if (before === JSON.stringify(live)) return;
+              var noteBefore = page._specialNote || null;
+              if (before === JSON.stringify(live) && nextNote === noteBefore) return;
+              // How many boundaries the drawing now reports decides which colour scales and H/L/delta pills the
+              // sheet carries (one pair per boundary, none on a Combined sheet). The rail below is redrawn on every
+              // report, but the pieces on the plan are drawn with the sheet, so a change of source from Combined to
+              // one boundary left every boundary's scale and pill standing (Tim, Nov 25, 2026).
+              var countBefore = Array.isArray(page._liveStats) ? page._liveStats.length : -1;
               page._liveStats = live;
+              page._specialNote = nextNote;
               var railEl = sheetEl && sheetEl.querySelector('.rb-rail__rail');
               var next = railForPage(page, { noteEditable: true });
               if (railEl && next) sheetEl.replaceChild(next, railEl);
+              if (countBefore !== live.length && activePage() === page) {
+                window.setTimeout(function () {
+                  if (activePage() === page) renderPages();
+                }, 0);
+              }
             },
             onReady: function (info) {
               // The frame takes the plan's own proportion the first time a
@@ -5341,6 +5866,60 @@
         // Drop a stale independent camera so the new level opens framed, not
         // at the previous floor's pan. Linked same-source broadcast is N/A here.
         sv.camera = null;
+        // Single-view sheets: page meta is the sheet identity. Keep it in
+        // lockstep with View source so Combined (or a boundary) survives
+        // reopen instead of healing back to the old title every time.
+        if (listNow.length <= 1) {
+          sp.meta = sp.meta || {};
+          sp.meta.canvasId = sv.canvasId || sp.meta.canvasId;
+          if (sv.epochId != null) sp.meta.epochId = sv.epochId;
+          applyFloorScope(sp.meta, {
+            scope: sv.scope || 'all',
+            areaId: sv.scope === 'all' ? null : sv.areaId,
+          });
+          var pickedLabel = '';
+          try {
+            pickedLabel = String(
+              (srcSel.options[srcSel.selectedIndex] &&
+                srcSel.options[srcSel.selectedIndex].textContent) || ''
+            ).trim();
+          } catch (_) { pickedLabel = ''; }
+          var dash = pickedLabel.indexOf('—');
+          var scopeLabel = dash >= 0
+            ? pickedLabel.slice(dash + 1).trim()
+            : pickedLabel;
+          if (sv.scope === 'all') {
+            sp.meta.scopeTitle = 'Combined View';
+          } else {
+            // Prefer the area's real name from the layer (not only the option
+            // label) so scopeTitle cannot stay "Combined View" under a Main
+            // Floor title after the picker change.
+            var areaName = scopeLabel;
+            try {
+              var layerAreas = namedClosedAreasForCanvas(
+                workingRecord, sv.canvasId, sv.epochId);
+              var hitArea = areaById(layerAreas, sv.areaId);
+              if (hitArea && hitArea.name) areaName = String(hitArea.name);
+            } catch (_) { /* keep label */ }
+            if (areaName) sp.meta.scopeTitle = areaName;
+          }
+          if (sp.meta.scopeTitle) {
+            var levelBit = sp.meta.levelName ? String(sp.meta.levelName) : '';
+            sp.title = 'Floor Level Survey — ' + sp.meta.scopeTitle;
+            if (sv.scope === 'all' && levelBit &&
+                levelBit !== sp.meta.scopeTitle) {
+              sp.railLabel = 'Floor · ' + levelBit + ' · Combined';
+            } else {
+              sp.railLabel = 'Floor · ' + sp.meta.scopeTitle;
+            }
+            sp.tocTitle = sp.title;
+          }
+        }
+        // What the old source reported is not what the new one will: start with none, so no pieces are drawn
+        // for boundaries this sheet no longer shows. The drawing reports its own as soon as it is up.
+        sp._liveStats = null;
+        sp._viewStats = null;
+        if (sp.evidence && Array.isArray(sp.evidence.stats)) sp.evidence.stats = [];
         releaseTopoHosts();
         markDirty();
         renderPages();
@@ -6917,7 +7496,7 @@
           var hasSrc = typeof photo.dataUrl === 'string' && photo.dataUrl.indexOf('data:image/') === 0;
           items.push({
             id: key,
-            title: photoLabel(photo.displayNumber),
+            title: photoLabel(photo.displayNumber, photo),
             caption: typeof captions[key] === 'string'
               ? captions[key]
               : (photo.seedText || ''),
@@ -7049,6 +7628,14 @@
         delete page.meta.autoImported;
         var figure = page.evidence && page.evidence.figure;
         if (figure) return;
+        // The editor draws Floor Survey live (_mountTopo). A missing one-shot
+        // PNG from composeReportTopoFigureForPage is not "nothing to draw" —
+        // that compose is flaky under load and fails for some multi-boundary
+        // slides while the live host still mounts. Keep the import whenever
+        // Floor Survey can compose live; only show Import when it cannot.
+        // Tim, Nov 23, 2026: Floor slides opened on the Import stub after
+        // auto-import had already marked them.
+        if (meta.compose && window.ToolboxFloorSurvey) return;
         page.meta.imported = false;
         changed = true;
       });
@@ -7255,6 +7842,20 @@
         event.preventDefault();
         var overviewPage = activePage();
         if (!overviewPage || overviewPage.type !== 'floor') return;
+        var overviewAct = overviewBtn.getAttribute('data-rb-floor-overview');
+        if (overviewAct === 'rail' || overviewAct === 'sheet') {
+          // Title block or drawing: the book's one layout, like where the aerial sits.
+          var flOver = window.ToolboxReportFloorLayout;
+          if (!flOver || typeof overviewPage._putFloorLayout !== 'function') return;
+          var nextLay = flOver.cloneLayout(overviewPage._bookFloorLayout);
+          nextLay.overview.rail = overviewAct === 'rail';
+          overviewPage._putFloorLayout(nextLay);
+          noteEdit();
+          setSaveStatus('Saving…');
+          renderPages();
+          flushSave().catch(function () {});
+          return;
+        }
         overviewPage.meta = overviewPage.meta || {};
         overviewPage.meta.hideOverview = true;
         noteEdit();
@@ -7489,7 +8090,9 @@
       // The x is a button, not a grab handle.
       if (event.target.closest('[data-rb-floor-overview]')) return;
       // Zoomed: prefer canvas scroll over frame-body drag; resize grips still work.
-      if (!resize && root.querySelector('.rb-stage--zoomed')) return;
+      // The small legend / H/L/Δ boxes are not "the canvas": they move zoomed too.
+      if (!resize && dragKind !== 'legend' && dragKind !== 'pill' &&
+          root.querySelector('.rb-stage--zoomed')) return;
       var stage = stageRect('[data-rb-floor-stage]');
       if (!stage || stage.width < 8 || stage.height < 8) return;
       event.preventDefault();
@@ -7513,7 +8116,14 @@
       }
       // Legend / H/L/Δ: press-and-move to place; press-and-hold opens size −/+.
       // Corner resize stays immediate. Topo / overview keep immediate drag.
-      var holdForSize = !resize && (kind === 'legend' || kind === 'pill');
+      // Mouse and pen: a drag moves the box at once (a slow press included), a plain
+      // click opens the size box and a second click closes it. Touch has no click
+      // that is not also a press, so it keeps press-and-hold.
+      var isAccessory = !resize && (kind === 'legend' || kind === 'pill');
+      var isTouchPress = event.pointerType === 'touch';
+      var holdForSize = isAccessory && isTouchPress;
+      var clickForSize = isAccessory && !isTouchPress;
+      var hudWasOpen = !!(chromeSizeHud && chromeSizeHud.kind === kind);
       dismissChromeSizeHud();
       clearFloorHold();
       floorDrag = {
@@ -7530,6 +8140,9 @@
         layout: layout,
         viewFrame: viewFrame,
         holdForSize: holdForSize,
+        clickForSize: clickForSize,
+        clickMoved: false,
+        hudWasOpen: hudWasOpen,
         active: !holdForSize,
         pointerId: event.pointerId,
       };
@@ -7589,12 +8202,22 @@
           moving.h = penNextH;
           moving.x = penWest ? originPen.x + (originPen.w - penNextW) : originPen.x;
           moving.y = penNorth ? originPen.y + (originPen.h - penNextH) : originPen.y;
+          penLogBoxLayout = penApi2 && penApi2.normalizeLayout
+            ? penApi2.normalizeLayout(nextPen) : nextPen;
         } else {
+          // Body drag moves only. Never let clampBox shrink w/h at the sheet
+          // edge — that read as "drag right and it gets smaller" after Crop
+          // (Tim, Nov 23, 2026).
           moving.x = originPen.x + pdx;
           moving.y = originPen.y + pdy;
+          if (penApi2 && typeof penApi2.placeBoxOnSheet === 'function') {
+            nextPen[penDrag.which] = penApi2.placeBoxOnSheet(moving, originPen);
+            penLogBoxLayout = nextPen;
+          } else {
+            penLogBoxLayout = penApi2 && penApi2.normalizeLayout
+              ? penApi2.normalizeLayout(nextPen) : nextPen;
+          }
         }
-        penLogBoxLayout = penApi2 && penApi2.normalizeLayout
-          ? penApi2.normalizeLayout(nextPen) : nextPen;
         // Moved live; the split waits for the pointer to come up, because
         // re-measuring the whole level sixty times a second would rebuild
         // every sheet of it.
@@ -7612,6 +8235,12 @@
               typeof window.ToolboxPenLog.layoutPlans === 'function') {
             var penRoot = livePen.closest('.rb-penlog');
             if (penRoot) window.ToolboxPenLog.layoutPlans(penRoot);
+          }
+          // Schedule width changed: Notes wrap and rows grow so corner-drag
+          // can make the box skinnier without clipping (Tim, Nov 23, 2026).
+          if (penDrag.which === 'schedule' && window.ToolboxPenLog &&
+              typeof window.ToolboxPenLog.layoutSchedule === 'function') {
+            window.ToolboxPenLog.layoutSchedule(livePen, b);
           }
         }
         return;
@@ -7664,6 +8293,14 @@
       if (!floorDrag) return;
       var current = activePage();
       if (!current || current.type !== 'floor') return;
+      // Mouse click-vs-drag: up to 4 screen pixels of jitter is still a click.
+      if (floorDrag.clickForSize && !floorDrag.clickMoved) {
+        if (Math.hypot(event.clientX - floorDrag.startX, event.clientY - floorDrag.startY) > 4) {
+          floorDrag.clickMoved = true;
+        } else {
+          return;
+        }
+      }
       // Accessory hold-vs-drag uses SCREEN pixels so zoom does not change feel.
       if (floorDrag.holdForSize && !floorDrag.active) {
         var finger = Math.hypot(
@@ -7885,6 +8522,23 @@
         return;
       }
       if (!floorDrag) return;
+      // Mouse click on the legend / pill that never moved: size box on (or off, when
+      // it was already open for this box). No position write, no dirty.
+      if (floorDrag.clickForSize && !floorDrag.clickMoved) {
+        var clickKind = floorDrag.kind;
+        var clickX = floorDrag.startX;
+        var clickY = floorDrag.startY;
+        var reopen = !floorDrag.hudWasOpen;
+        try {
+          if (floorDrag.grabbed && typeof floorDrag.grabbed.releasePointerCapture === 'function' &&
+              floorDrag.pointerId != null) {
+            floorDrag.grabbed.releasePointerCapture(floorDrag.pointerId);
+          }
+        } catch (_) {}
+        floorDrag = null;
+        if (reopen) showChromeSizeHud(clickKind, clickX, clickY);
+        return;
+      }
       // Hold armed but never moved: no position write, no dirty.
       if (floorDrag.holdForSize && !floorDrag.active) {
         floorDrag = null;
@@ -8238,6 +8892,252 @@
       flushSave().catch(function () {});
     }
 
+    /**
+     * Crop and Restore, from the right-click menu on the plan (Tim, Nov 17, 2026).
+     *
+     * Floor Survey brings the whole plan in, white margin and all, so no data is lost. Crop frames the
+     * drawing and the readings instead: it sets the book's one camera (centre and zoom against fit) so the
+     * frame shows just that, and every Floor Survey slide -- colour, readings only, black and white --
+     * follows it, because they all share that camera. Restore puts the whole plan back. Nothing in the
+     * plan image or the readings is changed.
+     */
+    function planInkBounds(dataUrl) {
+      return new Promise(function (resolve) {
+        if (!dataUrl) { resolve(null); return; }
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var max = 900;
+            var k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+            var w = Math.max(1, Math.round(img.naturalWidth * k));
+            var h = Math.max(1, Math.round(img.naturalHeight * k));
+            var c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            var cx = c.getContext('2d');
+            cx.drawImage(img, 0, 0, w, h);
+            var px = cx.getImageData(0, 0, w, h).data;
+            var cols = new Uint16Array(w);
+            var rows = new Uint16Array(h);
+            for (var y = 0; y < h; y += 1) {
+              for (var x = 0; x < w; x += 1) {
+                var i = (y * w + x) * 4;
+                if (px[i + 3] > 16 && (px[i] < 236 || px[i + 1] < 236 || px[i + 2] < 236)) {
+                  cols[x] += 1; rows[y] += 1;
+                }
+              }
+            }
+            // A column or row needs a couple of marks, so a stray speck does not hold the frame open.
+            var x0 = -1; var x1 = -1; var y0 = -1; var y1 = -1;
+            for (var a = 0; a < w; a += 1) if (cols[a] >= 2) { if (x0 < 0) x0 = a; x1 = a; }
+            for (var b = 0; b < h; b += 1) if (rows[b] >= 2) { if (y0 < 0) y0 = b; y1 = b; }
+            if (x0 < 0 || y0 < 0) { resolve(null); return; }
+            resolve({ x0: x0 / w, y0: y0 / h, x1: (x1 + 1) / w, y1: (y1 + 1) / h });
+          } catch (err) { resolve(null); }
+        };
+        img.onerror = function () { resolve(null); };
+        img.src = dataUrl;
+      });
+    }
+
+    function cropFloorPlan(restore) {
+      var page = activePage();
+      if (!page || page.type !== 'floor' || !workingRecord) return Promise.resolve();
+      var slot = floorSlot(page);
+      var host = topoHosts[slot] || topoHosts[0];
+      var view = floorViewSpec(page, slot);
+      var canvasId = (view && view.canvasId) || (page.meta && page.meta.canvasId) || '';
+      var canvas = canvasById(workingRecord, canvasId);
+      var apply = function (cam, message) {
+        floorCamera = cam;
+        var viewsApi = window.ToolboxReportFloorViews;
+        var list = viewsApi ? viewsApi.viewsFor(page) : [];
+        var slots = list.length ? list.map(function (v, i) { return i; }) : [0];
+        slots.forEach(function (si) {
+          if (!viewUsesSharedBookCamera(page, si)) return;
+          var target = list[si];
+          if (target) target.camera = { cx: cam.cx, cy: cam.cy, zoom: cam.zoom, rel: true };
+          var h = topoHosts[si];
+          if (h && h.api && typeof h.api.update === 'function') h.api.update({ camera: cam });
+        });
+        noteEdit();
+        setSaveStatus(message);
+        flushSave().catch(function () {});
+      };
+      if (restore) {
+        apply({ cx: 0.5, cy: 0.5, zoom: 1, rel: true }, 'Restored the whole plan.');
+        return Promise.resolve();
+      }
+      if (!host || !host.el || !canvas || !canvas.plan || !canvas.plan.id) {
+        setSaveStatus('Nothing to crop to yet.');
+        return Promise.resolve();
+      }
+      var getMedia = window.ToolboxDB && window.ToolboxDB.getMedia ? window.ToolboxDB.getMedia.bind(window.ToolboxDB) : null;
+      if (!getMedia) return Promise.resolve();
+      return getMedia(canvas.plan.id).then(planInkBounds).then(function (ink) {
+        var pw = Number(canvas.plan.width) || 0;
+        var ph = Number(canvas.plan.height) || 0;
+        var box = ink ? { x0: ink.x0, y0: ink.y0, x1: ink.x1, y1: ink.y1 } : null;
+        // The readings and boundaries count too, so nothing the survey drew is cut off.
+        var layer = workingRecord.floorSurvey && workingRecord.floorSurvey.byCanvasId
+          ? workingRecord.floorSurvey.byCanvasId[canvasId] : null;
+        var take = function (x, y) {
+          if (!(pw > 0 && ph > 0) || !isFinite(x) || !isFinite(y)) return;
+          var fx = x / pw; var fy = y / ph;
+          if (!box) box = { x0: fx, y0: fy, x1: fx, y1: fy };
+          box.x0 = Math.min(box.x0, fx); box.y0 = Math.min(box.y0, fy);
+          box.x1 = Math.max(box.x1, fx); box.y1 = Math.max(box.y1, fy);
+        };
+        if (layer) {
+          (layer.points || []).forEach(function (p) { take(Number(p.x), Number(p.y)); });
+          (layer.areas || []).forEach(function (a) {
+            (a.polygon || []).forEach(function (v) { take(Number(v.x), Number(v.y)); });
+          });
+        }
+        var W = host.el.clientWidth; var H = host.el.clientHeight;
+        if (!box || !(W > 0 && H > 0) || !(pw > 0 && ph > 0)) {
+          setSaveStatus('Nothing to crop to yet.');
+          return;
+        }
+        var pad = 0.02;
+        var bx0 = Math.max(0, box.x0 - pad); var by0 = Math.max(0, box.y0 - pad);
+        var bx1 = Math.min(1, box.x1 + pad); var by1 = Math.min(1, box.y1 + pad);
+        var bw = Math.max(0.05, bx1 - bx0) * pw;
+        var bh = Math.max(0.05, by1 - by0) * ph;
+        var fit = Math.min(W / pw, H / ph);
+        var zoom = Math.max(1, Math.min(W / bw, H / bh) / fit);
+        apply({ cx: (bx0 + bx1) / 2, cy: (by0 + by1) / 2, zoom: zoom, rel: true }, 'Cropped to the drawing.');
+      });
+    }
+
+    /**
+     * Crop and Restore on a Picture Locations plan (Tim, Nov 23, 2026).
+     *
+     * Same idea as Floor Survey: the plan comes in with its white margin;
+     * Crop frames the drawing (ink + pin marks) by setting that level's
+     * camera; Restore puts the whole plan back. The plan image and the pins
+     * are not rewritten — only the camera. Stored per canvasId because each
+     * Distress level has its own plan.
+     */
+    function cropPenLogPlan(restore) {
+      var page = activePage();
+      var penApi = window.ToolboxPenLog;
+      if (!page || !isPenLogPage(page) || !workingRecord || !penApi) return Promise.resolve();
+      // Picture Locations carry the canvas on sourceRef (see northForPage).
+      var canvasId = (page.sourceRef) || (page.meta && page.meta.canvasId) || '';
+      if (!canvasId) {
+        setSaveStatus('Nothing to crop to yet.');
+        return Promise.resolve();
+      }
+      var apply = function (cam, message) {
+        var next = penApi.normalizeCamera(cam);
+        if (penApi.isDefaultCamera(next)) {
+          delete penLogCameras[canvasId];
+        } else {
+          penLogCameras[canvasId] = next;
+        }
+        penLogUi.cameras = penLogCameras;
+        noteEdit();
+        renderPages();
+        setSaveStatus(message);
+        flushSave().catch(function () {});
+      };
+      if (restore) {
+        apply({ cx: 0.5, cy: 0.5, zoom: 1, rel: true }, 'Restored the whole plan.');
+        return Promise.resolve();
+      }
+      var host = sheetEl.querySelector('.rb-stage .rb-sheet:not(.rb-sheet--thumb) .rb-penlog__plan') ||
+        sheetEl.querySelector('.rb-penlog__plan');
+      var plan = (page.evidence && page.evidence.plan) || {};
+      var dataUrl = typeof plan.dataUrl === 'string' ? plan.dataUrl : '';
+      var pw = Number(plan.width) || Number(host && host.getAttribute('data-plan-width')) || 0;
+      var ph = Number(plan.height) || Number(host && host.getAttribute('data-plan-height')) || 0;
+      if (!host || !(pw > 0 && ph > 0)) {
+        setSaveStatus('Nothing to crop to yet.');
+        return Promise.resolve();
+      }
+      var finish = function (ink) {
+        var box = ink ? { x0: ink.x0, y0: ink.y0, x1: ink.x1, y1: ink.y1 } : null;
+        var takeNorm = function (nx, ny) {
+          if (!isFinite(nx) || !isFinite(ny)) return;
+          var fx = Math.max(0, Math.min(1, nx));
+          var fy = Math.max(0, Math.min(1, ny));
+          if (!box) box = { x0: fx, y0: fy, x1: fx, y1: fy };
+          box.x0 = Math.min(box.x0, fx); box.y0 = Math.min(box.y0, fy);
+          box.x1 = Math.max(box.x1, fx); box.y1 = Math.max(box.y1, fy);
+        };
+        // Pins count too — a crop must not cut off a numbered mark.
+        var notes = penLogNoteMap(page, penLogUi.noteMap);
+        var pins = penLogPinsForPage(page, notes, penLogOffsetMap(page));
+        (pins || []).forEach(function (pin) {
+          if (typeof pin.x !== 'number' || typeof pin.y !== 'number') return;
+          takeNorm(pin.x + (pin.dx || 0) / 100, pin.y + (pin.dy || 0) / 100);
+          takeNorm(pin.x, pin.y);
+        });
+        var W = host.clientWidth; var H = host.clientHeight;
+        if (!box || !(W > 0 && H > 0)) {
+          setSaveStatus('Nothing to crop to yet.');
+          return;
+        }
+        var pad = 0.02;
+        var bx0 = Math.max(0, box.x0 - pad); var by0 = Math.max(0, box.y0 - pad);
+        var bx1 = Math.min(1, box.x1 + pad); var by1 = Math.min(1, box.y1 + pad);
+        var bw = Math.max(0.05, bx1 - bx0) * pw;
+        var bh = Math.max(0.05, by1 - by0) * ph;
+        // Match the plan box to the crop aspect first so contain-fit fills the
+        // frame with no letterboxed empty band Tim then tried to "move into"
+        // (Nov 23, 2026 — empty left gap after Crop was inside a taller box).
+        var boxes = penLogBoxes();
+        var planBox = boxes && boxes.plan;
+        if (planBox && penApi.placeBoxOnSheet && bw > 0 && bh > 0) {
+          var aspect = bw / bh;
+          var nextW = planBox.w;
+          var nextH = planBox.h;
+          if (planBox.w / planBox.h > aspect) {
+            nextW = planBox.h * aspect;
+          } else {
+            nextH = planBox.w / aspect;
+          }
+          boxes.plan = penApi.placeBoxOnSheet({
+            x: planBox.x, y: planBox.y, w: nextW, h: nextH, z: planBox.z,
+          }, planBox);
+          if (boxes.schedule && penApi.normalizeLayout) {
+            // schedule unchanged; re-clamp plan only through placeBoxOnSheet
+          }
+          penLogBoxLayout = {
+            plan: boxes.plan,
+            schedule: boxes.schedule,
+          };
+          // Host may still be the pre-tighten size; use the new box inches for zoom.
+          var sheet = host.closest('.rb-sheet');
+          var sheetW = sheet ? sheet.clientWidth : 0;
+          var sheetH = sheet ? sheet.clientHeight : 0;
+          if (sheetW > 0 && sheetH > 0) {
+            W = boxes.plan.w / 17 * sheetW;
+            H = boxes.plan.h / 11 * sheetH;
+          }
+        }
+        var fit = Math.min(W / pw, H / ph);
+        var zoom = Math.max(1, Math.min(W / bw, H / bh) / fit);
+        apply({
+          cx: (bx0 + bx1) / 2,
+          cy: (by0 + by1) / 2,
+          zoom: zoom,
+          rel: true,
+        }, 'Cropped to the drawing.');
+      };
+      if (dataUrl) return planInkBounds(dataUrl).then(finish);
+      // Live evidence may not carry a dataUrl — load the plan the same way Floor Survey Crop does.
+      var canvas = canvasById(workingRecord, canvasId);
+      var getMedia = window.ToolboxDB && window.ToolboxDB.getMedia
+        ? window.ToolboxDB.getMedia.bind(window.ToolboxDB) : null;
+      if (canvas && canvas.plan && canvas.plan.id && getMedia) {
+        if (!(pw > 0)) pw = Number(canvas.plan.width) || pw;
+        if (!(ph > 0)) ph = Number(canvas.plan.height) || ph;
+        return getMedia(canvas.plan.id).then(planInkBounds).then(finish);
+      }
+      return Promise.resolve(finish(null));
+    }
+
     function restackPenLogPiece(box, toFront) {
       var penApi = window.ToolboxPenLog;
       if (!penApi || !isPenLogPage(activePage())) return;
@@ -8256,12 +9156,24 @@
       flushSave().catch(function () {});
     }
 
-    function openStackMenu(event, onPick) {
+    function openStackMenu(event, onPick, extras) {
       event.preventDefault();
       closeStackMenu();
       stackMenu = document.createElement('div');
       stackMenu.className = 'rb-stackmenu';
       stackMenu.setAttribute('data-rb-stackmenu', '1');
+      (extras || []).forEach(function (extra) {
+        var xi = document.createElement('button');
+        xi.type = 'button';
+        xi.className = 'rb-stackmenu__item';
+        xi.setAttribute('data-rb-menu', extra.key);
+        xi.textContent = extra.label;
+        xi.addEventListener('click', function () {
+          closeStackMenu();
+          extra.run();
+        });
+        stackMenu.appendChild(xi);
+      });
       [['Bring to front', true], ['Send to back', false]].forEach(function (choice) {
         var item = document.createElement('button');
         item.type = 'button';
@@ -8291,17 +9203,29 @@
         var page = activePage();
         var flApi = window.ToolboxReportFloorLayout;
         if (!page || page.type !== 'floor' || !flApi) return;
+        var planExtras = floorBox.getAttribute('data-rb-floor-kind') === 'topo'
+          ? [
+            { key: 'crop', label: 'Crop', run: function () { cropFloorPlan(false); } },
+            { key: 'restore', label: 'Restore', run: function () { cropFloorPlan(true); } },
+          ]
+          : null;
         openStackMenu(event, function (toFront) {
           restackFloorPiece(floorBox, toFront);
-        });
+        }, planExtras);
         return;
       }
       var penBox = event.target.closest('[data-rb-penlog-box]');
       if (penBox) {
         if (!isPenLogPage(activePage()) || !window.ToolboxPenLog) return;
+        var penExtras = penBox.getAttribute('data-rb-penlog-box') === 'plan'
+          ? [
+            { key: 'crop', label: 'Crop', run: function () { cropPenLogPlan(false); } },
+            { key: 'restore', label: 'Restore', run: function () { cropPenLogPlan(true); } },
+          ]
+          : null;
         openStackMenu(event, function (toFront) {
           restackPenLogPiece(penBox, toFront);
-        });
+        }, penExtras);
         return;
       }
       closeStackMenu();
@@ -8560,10 +9484,13 @@
       if (idx[idx.length - 1] - idx[0] + 1 !== idx.length) return false;
       var keys = [];
       var captions = {};
+      var seedsAll = {};
       idx.forEach(function (i) {
         var item = pages[i];
         var pk = (item.meta && Array.isArray(item.meta.photoKeys)) ? item.meta.photoKeys : [];
         pk.forEach(function (k) { if (k && keys.indexOf(k) < 0) keys.push(k); });
+        var cs = (item.reportText && item.reportText.captionSeeds) || null;
+        if (cs) Object.keys(cs).forEach(function (k) { if (typeof seedsAll[k] !== 'string') seedsAll[k] = cs[k]; });
         var c = (item.reportText && item.reportText.captions) || null;
         if (!c) return;
         Object.keys(c).forEach(function (k) {
@@ -8587,6 +9514,9 @@
         });
         sheet.reportText = sheet.reportText || {};
         sheet.reportText.captions = keep;
+        var keepSeeds = {};
+        chunk.forEach(function (k) { if (typeof seedsAll[k] === 'string') keepSeeds[k] = seedsAll[k]; });
+        sheet.reportText.captionSeeds = keepSeeds;
         sheet.railLabel = wanted > 1 ? ('Pictures \u00b7 ' + (n + 1)) : 'Pictures';
         out.push(sheet);
       }
@@ -8738,10 +9668,43 @@
         floorSurveyId,
         floorLayerResolves(workingRecord, canvasId)
       );
-      var scope = (view && view.scope) || meta.scope || 'all';
-      var areaId = scope === 'all'
-        ? null
-        : ((view && view.areaId) || meta.areaId || null);
+      // Sole-view sheets: page meta is the sheet identity (Tim, Nov 25, 2026 —
+      // Haddow Figure 1 printed Combined under a Main Floor title when a drifted
+      // view.scope=all won over meta.scope=area). Multi-view uses the view.
+      var views = Array.isArray(meta.views) ? meta.views : null;
+      var sole = !views || views.length <= 1;
+      var scope;
+      var areaId;
+      if (sole && (meta.scope || 'all') === 'area' && meta.areaId) {
+        scope = 'area';
+        areaId = meta.areaId;
+      } else if (sole && (meta.scope || 'all') === 'all' && !meta.areaId) {
+        scope = 'all';
+        areaId = null;
+      } else {
+        scope = (view && view.scope) || meta.scope || 'all';
+        areaId = scope === 'all'
+          ? null
+          : ((view && view.areaId) || meta.areaId || null);
+      }
+      // Synthetic whole-level id "legacy" is not a named room in layer.areas.
+      // Prefight used to accept it whenever a boundary polygon existed, but
+      // compose filters named areas by id and never invents "legacy" when
+      // areas[] is non-empty — so compose returned null (Tim, Nov 24, 2026).
+      // Resolve to the matching named boundary when the page title says one;
+      // only fall back to Combined for true whole-level legacy (Tim, Nov 25:
+      // Main Floor must not become Combined). Never silently print Combined
+      // under a boundary title.
+      if (areaId && String(areaId) === 'legacy') {
+        var resolved = resolveLegacyFloorScope({
+          canvasId: canvasId,
+          epochId: epochId,
+          scopeTitle: meta.scopeTitle,
+          levelName: meta.levelName,
+        }, workingRecord);
+        scope = resolved.scope;
+        areaId = resolved.areaId;
+      }
       return {
         canvasId: canvasId,
         epochId: epochId,
@@ -8788,6 +9751,14 @@
         if (spec.scope === 'area' && spec.areaId) {
           var areas = Array.isArray(layer.areas) ? layer.areas : [];
           var found = areas.some(function (area) { return area && area.id === spec.areaId; });
+          // Whole-level outer boundary is synthesized as id "legacy" when the
+          // layer has a boundary polygon but no named areas — it is not in
+          // layer.areas. Rejecting it blocked Present/Print on real jobs
+          // (Tim, Nov 23, 2026: "cannot do Presentation view").
+          if (!found && String(spec.areaId) === 'legacy') {
+            var boundary = layer.boundary;
+            found = Array.isArray(boundary) && boundary.length >= 3;
+          }
           if (!found) {
             failures.push(describeFloorOutputFailure(job, 'boundary id is not on this Floor Survey layer'));
           }
@@ -8844,16 +9815,24 @@
               : Promise.resolve(null);
             return extentPromise.then(function (extent) {
               fallbackExtent = extent || null;
-              return api.composeReportTopoFigureForPage(workingRecord, {
+              var composeSpec = {
                 canvasId: spec.canvasId,
                 epochId: spec.epochId,
                 areaId: spec.areaId,
                 scope: spec.scope,
                 settings: floorViewFor(job.page, job.slot) || null,
                 extent: cameraExtentFor(job.page, fallbackExtent, job.slot),
-              }, getMedia).then(function (composed) {
+              };
+              return api.composeReportTopoFigureForPage(workingRecord, composeSpec, getMedia)
+                .then(function (composed) {
+                // Fail closed: never retry as Combined / whole level under a
+                // boundary title (Tim, Nov 25, 2026 — Haddow Figure 1 printed
+                // all three boundaries while the sheet still said Main Floor).
                 if (!composed || !composed.dataUrl) {
-                  var miss = new Error(describeFloorOutputFailure(job, 'compose returned no drawing'));
+                  var miss = new Error(describeFloorOutputFailure(job,
+                    composeSpec.scope === 'area' && composeSpec.areaId
+                      ? ('boundary "' + composeSpec.areaId + '" could not be composed')
+                      : 'compose returned no drawing'));
                   miss.floorOutputFailures = [miss.message];
                   throw miss;
                 }
@@ -8866,8 +9845,14 @@
                 job.page._viewStats[job.slot] = liveStats;
                 if (job.slot === 0 || floorSlotsForPage(job.page) === 1) {
                   job.page._liveStats = liveStats;
+                  if (Object.prototype.hasOwnProperty.call(composed, 'specialNote')) {
+                    job.page._specialNote = composed.specialNote || null;
+                  }
                 } else if (job.slot === floorActiveSlotForPage(job.page)) {
                   job.page._liveStats = liveStats;
+                  if (Object.prototype.hasOwnProperty.call(composed, 'specialNote')) {
+                    job.page._specialNote = composed.specialNote || null;
+                  }
                 }
                 painted += 1;
               }).catch(function (err) {
@@ -9321,6 +10306,59 @@
     if (zoomOut) zoomOut.addEventListener('click', function () { stepZoom(root, -1); });
     if (zoomLevel) zoomLevel.addEventListener('click', function () { resetZoom(root); });
 
+    // Zoomed in past Fit, the drawing is part of the canvas you are moving
+    // around, not something to reposition (Tim, Dec 2, 2026: "how do you know
+    // you're moving it to the right location if you can't see the whole
+    // thing? ... as soon as it's zoomed, you're just moving around the
+    // canvas"). So a drag on the live drawing scrolls the stage, and the wheel
+    // scrolls it too, and neither reaches the plan's own pan / zoom. At Fit, with
+    // the whole sheet in view, the drawing moves and zooms exactly as it did.
+    // Boxes on the sheet (legend, readings pill, aerial, text) keep their own drags.
+    (function wireZoomedCanvasPan() {
+      var stageEl = root.querySelector('.rb-stage');
+      if (!stageEl) return;
+      var grab = null;
+      function overLiveDrawing(target) {
+        return !!(target && target.closest && target.closest('.rb-topo-live'));
+      }
+      stageEl.addEventListener('pointerdown', function (event) {
+        if (!stageEl.classList.contains('rb-stage--zoomed')) return;
+        if (event.button !== 0 && event.button !== 1) return;
+        if (!overLiveDrawing(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        grab = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          left: stageEl.scrollLeft,
+          top: stageEl.scrollTop,
+        };
+        stageEl.classList.add('is-panning');
+        try { stageEl.setPointerCapture(event.pointerId); } catch (_) { /* older engines */ }
+      }, true);
+      stageEl.addEventListener('pointermove', function (event) {
+        if (!grab || event.pointerId !== grab.id) return;
+        stageEl.scrollLeft = grab.left - (event.clientX - grab.x);
+        stageEl.scrollTop = grab.top - (event.clientY - grab.y);
+      });
+      function endGrab(event) {
+        if (!grab || event.pointerId !== grab.id) return;
+        grab = null;
+        stageEl.classList.remove('is-panning');
+        try { stageEl.releasePointerCapture(event.pointerId); } catch (_) { /* already released */ }
+      }
+      stageEl.addEventListener('pointerup', endGrab);
+      stageEl.addEventListener('pointercancel', endGrab);
+      // The wheel moves around the canvas instead of zooming the plan. Pinch
+      // (ctrl + wheel) is left to the browser.
+      stageEl.addEventListener('wheel', function (event) {
+        if (event.ctrlKey || !stageEl.classList.contains('rb-stage--zoomed')) return;
+        if (!overLiveDrawing(event.target)) return;
+        event.stopPropagation();
+      }, true);
+    })();
+
     var draftBtn = root.querySelector('#rb-draft');
     function syncDraftButton() {
       if (!draftBtn) return;
@@ -9366,66 +10404,31 @@
       });
     });
 
-    var shareLookbookBtn = root.querySelector('#rb-share-lookbook');
-    if (shareLookbookBtn) {
-      shareLookbookBtn.addEventListener('click', function () {
-        if (!window.ToolboxReportLookbook ||
-            typeof window.ToolboxReportLookbook.shareFromReport !== 'function') {
-          setSaveStatus('Lookbook sharing is not available in this session.');
+    // Sandia Geo Drop Box: a 14-day download link for the report PDF, the report's photographs and
+    // any other files for this job.
+    var shareFilesBtn = root.querySelector('#rb-share-files');
+    if (shareFilesBtn) {
+      shareFilesBtn.addEventListener('click', function () {
+        if (!window.ToolboxDropBox || typeof window.ToolboxDropBox.open !== 'function') {
+          setSaveStatus('Sharing files is not available in this session.');
           return;
         }
-        shareLookbookBtn.disabled = true;
-        setSaveStatus('Preparing lookbook…');
-        if (exportStatus) exportStatus.textContent = 'Preparing lookbook…';
-        window.ToolboxReportLookbook.shareFromReport({
-          onStatus: function (msg) {
-            setSaveStatus(msg || '');
-            if (exportStatus) exportStatus.textContent = msg || '';
-          },
-          prepareDeck: function () {
-            return flushSave().catch(function () {}).then(function () {
-              return composeFloorStills();
-            }).then(function () {
-              var deck = buildPrintDeck();
-              deck.removeAttribute('aria-hidden');
-              [].slice.call(deck.querySelectorAll('[contenteditable]')).forEach(function (el) {
-                el.setAttribute('contenteditable', 'false');
-              });
-              document.body.appendChild(deck);
-              return deckReady(deck).then(function () {
-                settlePrintDeck(deck);
-                return shrinkPrintImages(deck).then(function () {
-                  var residence = '';
-                  var address = '';
-                  try {
-                    residence = workingRecord
-                      ? ((workingRecord.firstName || '') + ' ' + (workingRecord.lastName || '')).trim()
-                      : '';
-                    address = fullAddress(workingRecord || {}) || '';
-                  } catch (_) {}
-                  return {
-                    printDeck: deck,
-                    pages: pages.slice(),
-                    record: workingRecord || {},
-                    title: residence ? (residence + ' — Report lookbook') : 'Report lookbook',
-                    residence: residence,
-                    address: address,
-                    cleanup: function () {
-                      if (deck && deck.parentNode) deck.parentNode.removeChild(deck);
-                    },
-                  };
-                });
-              });
-            });
-          },
-        }).catch(function (err) {
-          console.error('Share lookbook failed', err);
-          setSaveStatus(err && err.message ? err.message : 'Lookbook share failed');
-          if (exportStatus) {
-            exportStatus.textContent = err && err.message ? err.message : 'Lookbook share failed';
-          }
-        }).then(function () {
-          shareLookbookBtn.disabled = false;
+        var residence = '';
+        var address = '';
+        try {
+          residence = workingRecord
+            ? ((workingRecord.firstName || '') + ' ' + (workingRecord.lastName || '')).trim()
+            : '';
+          address = fullAddress(workingRecord || {}) || '';
+        } catch (_) {}
+        flushSave().catch(function () {}).then(function () {
+          return window.ToolboxDropBox.open({
+            record: workingRecord || {},
+            pages: pages.slice(),
+            customerFileId: workingRecord && workingRecord.id,
+            residence: residence,
+            address: address,
+          });
         });
       });
     }
@@ -9489,6 +10492,12 @@
         typeof window.ToolboxReportEvidence.listDistressPhotos === 'function'
         ? window.ToolboxReportEvidence.listDistressPhotos(record)
         : [];
+      if (window.ToolboxReportEvidence &&
+          typeof window.ToolboxReportEvidence.listLocalQuickCapturePhotos === 'function') {
+        photoList = photoList.concat(
+          window.ToolboxReportEvidence.listLocalQuickCapturePhotos(record) || []
+        );
+      }
       var source = api.read(record || null);
       var fresh = withProperty(api.assemble(source), source);
       var freshPages = ensurePicturesInFreshPages(fresh.pages.slice(), photoList);
@@ -9576,6 +10585,17 @@
         penLogPinScaleSeeded = false;
       }
       penLogUi.pinScale = penLogPinScale;
+      var camSeed = (savedDoc && savedDoc.penLogCameras) || template.penLogCameras || {};
+      penLogCameras = {};
+      if (camSeed && typeof camSeed === 'object') {
+        Object.keys(camSeed).forEach(function (cid) {
+          if (!cid) return;
+          penLogCameras[cid] = window.ToolboxPenLog && window.ToolboxPenLog.normalizeCamera
+            ? window.ToolboxPenLog.normalizeCamera(camSeed[cid])
+            : camSeed[cid];
+        });
+      }
+      penLogUi.cameras = penLogCameras;
       var cameraSeed = (savedDoc && savedDoc.floorCamera) || template.floorCamera;
       if (cameraSeed) {
         floorCamera = JSON.parse(JSON.stringify(cameraSeed));
@@ -9618,6 +10638,7 @@
         var remappedEpoch = remapFloorEpochOnPages(saved.pages, floorSurveyId, record);
         var before = saved.pages.map(function (page) {
           return page.id + ':' + ((page.meta && page.meta.photoKeys) || []).join(',') +
+            ':' + JSON.stringify((page.reportText && [page.reportText.captions, page.reportText.captionSeeds]) || null) +
             ':' + !!(page.meta && page.meta.imported) +
             ':' + ((page.meta && page.meta.epochId) || '');
         }).join('|');
@@ -9625,8 +10646,11 @@
           floorSurveyId: floorSurveyId,
           record: record,
         });
+        var migratedLegacy = migrateLegacyFloorAreaPages(pages, record);
+        var coverIdentitySynced = applyLiveCoverIdentity(pages, record);
         var after = pages.map(function (page) {
           return page.id + ':' + ((page.meta && page.meta.photoKeys) || []).join(',') +
+            ':' + JSON.stringify((page.reportText && [page.reportText.captions, page.reportText.captionSeeds]) || null) +
             ':' + !!(page.meta && page.meta.imported) +
             ':' + ((page.meta && page.meta.epochId) || '');
         }).join('|');
@@ -9640,18 +10664,22 @@
         lastSavedAt = saved.updatedAt || '';
         return {
           assembledFresh: false,
-          reconciled: before !== after || remappedEpoch,
+          reconciled: before !== after || remappedEpoch || migratedLegacy,
+          coverIdentitySynced: coverIdentitySynced,
           migratedFloorLayout: floorOpen.migratedFloorLayout,
           stripSlideFloorLayouts: floorOpen.stripSlideFloorLayouts,
         };
       }
       pages = freshPages;
+      migrateLegacyFloorAreaPages(pages, record);
+      var freshCoverIdentity = applyLiveCoverIdentity(pages, record);
       activeId = pages[0] ? pages[0].id : '';
       pageSeq = pages.length;
       restoreReturnPage();
       return {
         assembledFresh: true,
         reconciled: false,
+        coverIdentitySynced: freshCoverIdentity,
         migratedFloorLayout: floorOpen.migratedFloorLayout,
         stripSlideFloorLayouts: floorOpen.stripSlideFloorLayouts,
       };
@@ -9686,7 +10714,8 @@
         renderPages();
         fitSheet(root);
         // Persist a missing pinScale once so reopen / other devices keep sheet default.
-        var needSave = loaded.assembledFresh || loaded.reconciled || !penLogPinScaleSeeded ||
+        var needSave = loaded.assembledFresh || loaded.reconciled || loaded.coverIdentitySynced ||
+          !penLogPinScaleSeeded ||
           coverOverviewDropped || loaded.migratedFloorLayout || loaded.stripSlideFloorLayouts;
         coverOverviewDropped = false;
         if (!penLogPinScaleSeeded) penLogPinScaleSeeded = true;
@@ -9776,14 +10805,20 @@
       '    <div class="rb-toolbar__out" role="group" aria-label="Report output">' +
       '      <button type="button" id="rb-draft" class="btn btn--quiet rb-draft-btn" aria-pressed="false">Draft stamp</button>' +
       '      <button type="button" id="rb-print" class="btn btn--secondary rb-print-btn">Print / PDF</button>' +
-      '      <button type="button" id="rb-share-lookbook" class="btn btn--secondary rb-share-lookbook-btn"' +
-      ' title="Create a 30-day engineer lookbook link">Share lookbook</button>' +
+      '      <button type="button" id="rb-share-files" class="btn btn--secondary rb-share-lookbook-btn"' +
+      ' title="Make a 14-day download link for this job\'s files">Share files</button>' +
       '      <button type="button" id="rb-export-ai" class="btn btn--accent rb-export">Export for AI</button>' +
       '    </div>' +
       '    <p class="rb-ai-status" id="rb-ai-status" aria-live="polite"></p>' +
       '  </div>' +
       '  <div class="rb-workspace">' +
-      '    <aside class="rb-ws" aria-label="Report pages">' +
+      // Pages rail must stay .rb-rail (overflow:hidden + column flex + the
+      // phone/iPad row layout). d1b32be renamed the RIGHT Toolbox workspace
+      // off .rb-rail onto .rb-ws so Labels & layers could scroll, and the
+      // same edit accidentally gave the LEFT pages list .rb-ws too — so the
+      // pages rail lost its own layout rules (Tim, Nov 23, 2026 screenshots:
+      // thumbs hard to select, scrollbar awkward, stage looking shifted).
+      '    <aside class="rb-rail" aria-label="Report pages">' +
       '      <div class="rb-rail__head">' +
       '        <p class="eyebrow">Pages</p>' +
       '        <strong>Report sheets</strong>' +
@@ -9919,6 +10954,12 @@
       typeof window.ToolboxReportEvidence.listDistressPhotos === 'function'
       ? window.ToolboxReportEvidence.listDistressPhotos(record)
       : [];
+    if (window.ToolboxReportEvidence &&
+        typeof window.ToolboxReportEvidence.listLocalQuickCapturePhotos === 'function') {
+      photoList = photoList.concat(
+        window.ToolboxReportEvidence.listLocalQuickCapturePhotos(record) || []
+      );
+    }
     if (!photoList.length) {
       return Promise.reject(new Error('No Distress photographs to put on the report.'));
     }

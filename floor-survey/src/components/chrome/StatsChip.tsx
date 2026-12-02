@@ -88,6 +88,114 @@ interface Props {
   decimals?: number;
 }
 
+interface PlanArea {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+/**
+ * The plan area the chip lives over: the <main data-plan-area> the host puts the plan in, so
+ * the chip is placed against the plan and not against the screen. Falls back to the viewport
+ * below the top chrome when there is no such element (older hosts).
+ */
+function planArea(): PlanArea {
+  if (typeof document !== "undefined") {
+    const el = document.querySelector("[data-plan-area]");
+    if (el) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        return { left: r.left, top: r.top, width: r.width, height: r.height };
+      }
+    }
+  }
+  const top = topChromeHeight();
+  return { left: 0, top, width: window.innerWidth, height: Math.max(0, window.innerHeight - top) };
+}
+
+/**
+ * Where the chip sits, kept as a distance from the nearest side and the nearest top or bottom of
+ * the plan area, in pixels. A chip put 190 px in from the left and 20 px up from the bottom is
+ * still 190 px in and 20 px up after the screen turns, so a corner stays a corner and a chip put
+ * beside a fixed control (the Data / Topo pill, in the lower left) stays beside it.
+ *   h: "l" = from the left, "r" = from the right, "c" = from the middle (a chip put in the middle
+ *      of the screen stays in the middle). v: "t" = from the top, "b" = from the bottom.
+ * (Tim, Nov 14, 2026: "The H/L/Δ pill I had moved next to the Data/Topo pill. It moved.")
+ */
+interface ChipAnchor {
+  h: "l" | "c" | "r";
+  dx: number;
+  v: "t" | "b";
+  dy: number;
+}
+
+/** A chip whose middle is within this share of the plan width of its middle counts as centred. */
+const CENTER_BAND = 0.08;
+/** A chip whose left edge is left of this share of the plan width hangs from the left. */
+const LEFT_SIDE = 0.55;
+
+const num = (n: unknown, fallback = 0) => (typeof n === "number" && Number.isFinite(n) ? n : fallback);
+const clampTo = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi));
+
+function anchorToPx(a: ChipAnchor, area: PlanArea, w: number, h: number) {
+  const roomX = Math.max(0, area.width - w);
+  const roomY = Math.max(0, area.height - h);
+  const x = a.h === "l" ? a.dx : a.h === "r" ? roomX - a.dx : roomX / 2 + a.dx;
+  const y = a.v === "t" ? a.dy : roomY - a.dy;
+  return { x: area.left + clampTo(x, 0, roomX), y: area.top + clampTo(y, 0, roomY) };
+}
+
+function pxToAnchor(x: number, y: number, area: PlanArea, w: number, h: number): ChipAnchor {
+  const roomX = Math.max(0, area.width - w);
+  const roomY = Math.max(0, area.height - h);
+  const relX = clampTo(x - area.left, 0, roomX);
+  const relY = clampTo(y - area.top, 0, roomY);
+  const round = (n: number) => Math.round(n * 10) / 10;
+  let hh: ChipAnchor["h"];
+  let dx: number;
+  if (Math.abs(relX + w / 2 - area.width / 2) <= area.width * CENTER_BAND) {
+    hh = "c";
+    dx = relX - roomX / 2;
+  } else if (relX < area.width * LEFT_SIDE) {
+    hh = "l";
+    dx = relX;
+  } else {
+    hh = "r";
+    dx = roomX - relX;
+  }
+  const top = relY + h / 2 < area.height / 2;
+  return { h: hh, dx: round(dx), v: top ? "t" : "b", dy: round(top ? relY : roomY - relY) };
+}
+
+type Saved = {
+  anchor: ChipAnchor | null;
+  /** An older save: pixels, or a share of the plan area. Read once and converted. */
+  legacyPx: { x: number; y: number } | null;
+  legacyShare: { fx: number; fy: number } | null;
+};
+
+function readSavedAnchor(key: string): Saved {
+  const none: Saved = { anchor: null, legacyPx: null, legacyShare: null };
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return none;
+    const v = JSON.parse(raw);
+    if (v && (v.h === "l" || v.h === "c" || v.h === "r") && (v.v === "t" || v.v === "b")) {
+      return { ...none, anchor: { h: v.h, dx: num(v.dx), v: v.v, dy: num(v.dy) } };
+    }
+    if (v && typeof v.fx === "number" && typeof v.fy === "number") {
+      return { ...none, legacyShare: { fx: v.fx, fy: v.fy } };
+    }
+    if (v && typeof v.x === "number" && typeof v.y === "number") {
+      return { ...none, legacyPx: { x: v.x, y: v.y } };
+    }
+  } catch {
+    /* ignore */
+  }
+  return none;
+}
+
 /** Height in px of the top chrome (header + optional floor selector) plus a gap. */
 function topChromeHeight() {
   const header = document.querySelector("header");
@@ -108,7 +216,12 @@ function topChromeHeight() {
  * - Size is the one set in Control panel → Readings → Accessories, kept per
  *   Customer File on this device; plan pills use the same size. Tap opens a
  *   blue −/+ way above this chip (press-and-move still only moves).
- * - Position persists per storageKey and clamps to viewport on resize/rotate.
+ * - Position persists per storageKey and is pinned to the PLAN AREA as a distance from the nearest
+ *   side and the nearest top or bottom, so where you put it (a corner, beside the Data / Topo pill)
+ *   is where it stays when the screen turns or the window changes shape. Turning the screen only
+ *   changes where it is drawn; it never rewrites what was saved. (Tim, Nov 13, 2026: "I just wanted
+ *   to stay wherever I move it. If I move it to lower left corner it needs to pin." Nov 14: "I had
+ *   moved it next to the Data/Topo pill. It moved.")
  */
 export function StatsChip({
   points,
@@ -130,15 +243,9 @@ export function StatsChip({
   }, [points]);
 
   const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(() => {
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) return JSON.parse(raw);
-    } catch {
-      /* ignore */
-    }
-    return null;
-  });
+  const [anchor, setAnchor] = useState<ChipAnchor | null>(() => readSavedAnchor(storageKey).anchor);
+  // Bumped whenever the plan area changes shape or place, so the chip is drawn against the new one.
+  const [, setLayoutTick] = useState(0);
 
   // Size last set for this Customer File on this device. Window resize must
   // not change it; only the Control panel stepper does.
@@ -177,36 +284,66 @@ export function StatsChip({
   const fontPx = Math.round(statsPillFont(height));
   const padPx = Math.round(statsPillPad(height));
 
-  // Default: bottom center, above the bottom pill row. Persisted position wins.
+  // The chip is drawn once it has stats and a place; until then there is nothing to measure. When it
+  // appears (and whenever its own size changes, e.g. the size − / +), redraw against its real size so
+  // a corner is exactly a corner.
+  const chipReady = !!stats && !!anchor;
   useEffect(() => {
-    if (pos) return;
+    const el = ref.current;
+    if (!el || !chipReady || typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => setLayoutTick((n) => n + 1));
+    ro.observe(el);
+    setLayoutTick((n) => n + 1);
+    return () => ro.disconnect();
+  }, [chipReady]);
+
+  // First placement: an older saved position (pixels, or a share of the plan area) is converted once;
+  // otherwise the default, bottom centre above the bottom pill row. A saved position always wins.
+  useEffect(() => {
+    if (anchor) return;
     const w = ref.current?.offsetWidth ?? 180;
     const h = ref.current?.offsetHeight ?? 24;
-    const top = topChromeHeight();
-    setPos({
-      x: Math.max(8, window.innerWidth / 2 - w / 2),
-      y: Math.max(top, window.innerHeight - h - 80),
-    });
-  }, [pos]);
+    const area = planArea();
+    const saved = readSavedAnchor(storageKey);
+    let next: ChipAnchor;
+    if (saved.legacyShare || saved.legacyPx) {
+      const roomX = Math.max(0, area.width - w);
+      const roomY = Math.max(0, area.height - h);
+      const px = saved.legacyShare
+        ? { x: area.left + Math.min(1, Math.max(0, saved.legacyShare.fx)) * roomX, y: area.top + Math.min(1, Math.max(0, saved.legacyShare.fy)) * roomY }
+        : saved.legacyPx!;
+      next = pxToAnchor(px.x, px.y, area, w, h);
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+    } else {
+      next = { h: "c", dx: 0, v: "b", dy: 80 };
+    }
+    setAnchor(next);
+  }, [anchor, storageKey]);
 
-  // Clamp on resize / rotation.
+  // The plan area changes shape (rotation, window size, the floor selector appearing): redraw the
+  // chip against it. This never changes the saved position.
   useEffect(() => {
-    const clamp = () => {
-      setPos((p) => {
-        if (!p || !ref.current) return p;
-        const w = ref.current.offsetWidth;
-        const h = ref.current.offsetHeight;
-        const top = topChromeHeight();
-        const x = Math.min(Math.max(4, p.x), window.innerWidth - w - 4);
-        const y = Math.min(Math.max(top, p.y), window.innerHeight - h - 60);
-        return x === p.x && y === p.y ? p : { x, y };
-      });
-    };
-    window.addEventListener("resize", clamp);
-    window.addEventListener("orientationchange", clamp);
+    const redraw = () => setLayoutTick((n) => n + 1);
+    window.addEventListener("resize", redraw);
+    window.addEventListener("orientationchange", redraw);
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", redraw);
+    const el = typeof document !== "undefined" ? document.querySelector("[data-plan-area]") : null;
+    let ro: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(redraw);
+      ro.observe(el);
+    }
+    redraw();
     return () => {
-      window.removeEventListener("resize", clamp);
-      window.removeEventListener("orientationchange", clamp);
+      window.removeEventListener("resize", redraw);
+      window.removeEventListener("orientationchange", redraw);
+      vv?.removeEventListener("resize", redraw);
+      ro?.disconnect();
     };
   }, []);
 
@@ -233,25 +370,32 @@ export function StatsChip({
     moved: boolean;
   } | null>(null);
 
+  /** The chip's top-left in screen pixels, from where it is saved against the plan area now. */
+  function currentPx() {
+    const w = ref.current?.offsetWidth ?? 0;
+    const h = ref.current?.offsetHeight ?? 0;
+    return anchor ? anchorToPx(anchor, planArea(), w, h) : null;
+  }
+
   const onPointerDown = (e: React.PointerEvent) => {
-    if (!pos) return;
+    const px = currentPx();
+    if (!px) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
     drag.current = {
       startX: e.clientX,
       startY: e.clientY,
-      originX: pos.x,
-      originY: pos.y,
+      originX: px.x,
+      originY: px.y,
       pointerId: e.pointerId,
       moved: false,
     };
   };
-  function clampChipPos(originX: number, originY: number, clientX: number, clientY: number, startX: number, startY: number) {
+
+  /** Where a drag puts the chip, kept inside the plan area, as an anchor. */
+  function anchorFromDrag(d: NonNullable<typeof drag.current>, clientX: number, clientY: number): ChipAnchor {
     const w = ref.current?.offsetWidth ?? 0;
     const h = ref.current?.offsetHeight ?? 0;
-    const top = topChromeHeight();
-    const x = Math.min(Math.max(4, originX + (clientX - startX)), window.innerWidth - w - 4);
-    const y = Math.min(Math.max(top, originY + (clientY - startY)), window.innerHeight - h - 4);
-    return { x, y };
+    return pxToAnchor(d.originX + (clientX - d.startX), d.originY + (clientY - d.startY), planArea(), w, h);
   }
 
   const onPointerMove = (e: React.PointerEvent) => {
@@ -262,7 +406,7 @@ export function StatsChip({
     if (!d.moved && Math.hypot(dx, dy) < 5) return;
     d.moved = true;
     setSizeHud(false);
-    setPos(clampChipPos(d.originX, d.originY, e.clientX, e.clientY, d.startX, d.startY));
+    setAnchor(anchorFromDrag(d, e.clientX, e.clientY));
   };
   const endDrag = (e: React.PointerEvent) => {
     const d = drag.current;
@@ -273,11 +417,11 @@ export function StatsChip({
       setSizeHud(true);
       return;
     }
-    // Persist from the pointer + drag origin — not React `pos`, which can still
-    // be the pre-drag value when pointerup races the last setPos (chip then
-    // snaps back on Clean / Data↔Topo remount).
-    const next = clampChipPos(d.originX, d.originY, e.clientX, e.clientY, d.startX, d.startY);
-    setPos(next);
+    // Persist from the pointer + drag origin — not React state, which can still be the
+    // pre-drag value when pointerup races the last setAnchor (chip then snaps back on
+    // Clean / Data↔Topo remount).
+    const next = anchorFromDrag(d, e.clientX, e.clientY);
+    setAnchor(next);
     try {
       localStorage.setItem(storageKey, JSON.stringify(next));
     } catch {
@@ -285,7 +429,8 @@ export function StatsChip({
     }
   };
 
-  if (!stats || !pos) {
+  const px = currentPx();
+  if (!stats || !anchor || !px) {
     return (
       <div
         ref={ref}
@@ -295,14 +440,14 @@ export function StatsChip({
     );
   }
 
-  const chipTop = pos.y + stackIndex * (height + 6);
+  const chipTop = px.y + stackIndex * (height + 6);
   return (
     <>
       <div
         ref={ref}
-        className="fixed z-40 flex items-stretch rounded-full bg-white/95 backdrop-blur shadow-sm border border-gray-300 overflow-hidden font-medium select-none touch-none cursor-grab active:cursor-grabbing"
+        className="fixed z-40 flex w-max whitespace-nowrap items-stretch rounded-full bg-white/95 backdrop-blur shadow-sm border border-gray-300 overflow-hidden font-medium select-none touch-none cursor-grab active:cursor-grabbing"
         style={{
-          left: pos.x,
+          left: px.x,
           top: chipTop,
           height,
           fontSize: fontPx,
@@ -350,7 +495,7 @@ export function StatsChip({
           data-accessory-size-hud=""
           className="fixed z-50 flex h-7 items-stretch overflow-hidden rounded-full border shadow-md"
           style={{
-            left: Math.min(Math.max(8, pos.x), window.innerWidth - 88),
+            left: Math.min(Math.max(8, px.x), window.innerWidth - 88),
             top: Math.max(8, chipTop - SIZE_HUD_ABOVE_PX),
             background: "#07283d",
             borderColor: "#07283d",

@@ -164,8 +164,8 @@ export interface SurveyPoint {
   label?: string; // BP1, BP2, etc.
   notes?: string;
   createdAt: number;
-  // Topo presentation: user-nudged label offset from the dot (text top-left).
-  // undefined = default seat Right+Bottom (number on the right, parked low).
+  // Topo presentation: user-nudged label offset from the dot.
+  // undefined = use default offset (+8, +6).
   labelDx?: number;
   labelDy?: number;
   // Transition tagging.
@@ -176,8 +176,16 @@ export interface SurveyPoint {
   //   where delta = readingA − readingB.
   transitionId?: string;
   isTransitionAnchor?: boolean;
+  // A reading kept and shown but not part of the floor surface: "drain" (cast low on purpose) or
+  // "watch" (a spot to watch over time). Left out of the contours, the High / Low and the range.
+  // See lib/special-points.ts. Tim, Nov 13-14, 2026.
+  special?: "drain" | "watch";
+  /** How drains were saved before kinds existed. Read as special: "drain". */
+  isDrain?: boolean;
 }
 
+
+import type { LabelSeatSelection } from "./label-seat";
 
 export interface RenderSettings {
   mode: "contour-fill" | "contour-cells" | "contour-bw" | "points-only";
@@ -197,6 +205,14 @@ export interface RenderSettings {
    * typed, and only the display rounds.
    */
   decimalPlaces: number;
+  /**
+   * Report Builder only: where every reading label sits on THIS slide. Owned by
+   * the report and applied when the slide is drawn, so it never writes the
+   * survey's readings. Unset means each label sits where Floor Survey put it.
+   */
+  labelSeat?: LabelSeatSelection;
+  /** The −/+ gap for that seat. */
+  labelGapSteps?: number;
   palette:
     | "brown"
     | "rainbow"

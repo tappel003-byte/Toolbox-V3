@@ -50,7 +50,7 @@ export type ReportTopoWorkspaceProps = {
   camera?: PlanCamera | null;
   /** The book's render settings, if any have been set. */
   settings?: Partial<RenderSettings> | null;
-  /** Report rail parent: Contours | Readings (accessories/legendhl → Readings child). */
+  /** Report rail: which control group is on screen. */
   railGroup?: "contours" | "readings" | "accessories" | "legendhl";
   /** Locked slides are shown, not steered. */
   locked?: boolean;
@@ -62,15 +62,18 @@ export type ReportTopoWorkspaceProps = {
   onCameraChange?: (camera: PlanCamera) => void;
   onSettingsChange?: (settings: RenderSettings) => void;
   /** The High, Low and difference this slide is drawing, per boundary. */
-  onStats?: (stats: Array<{
-    areaId: string;
-    name: string;
-    hi: number;
-    lo: number;
-    delta: number;
-    decimalPlaces: number;
-    bands?: string[];
-  }>) => void;
+  onStats?: (
+    stats: Array<{
+      areaId: string;
+      name: string;
+      hi: number;
+      lo: number;
+      delta: number;
+      decimalPlaces: number;
+      bands?: string[];
+    }>,
+    info?: { specialNote: string | null },
+  ) => void;
   onReady?: (info: {
     levelName: string;
     areaCount: number;

@@ -46,6 +46,7 @@
     'general-photo': 'Photographs/General',
     'floor-pdf': 'Floor Survey',
     'floor-figure': 'Floor Survey',
+    'distress-checkpoint': 'Distress Survey',
     'diagnostics-figure': 'Diagnostics',
     'report-overview': 'Report',
     'report-picture': 'Report',
@@ -59,6 +60,7 @@
     'Photographs/Unassigned': 'photographs not yet attached to a pin',
     'Photographs/General': 'general photographs of the property',
     'Floor Survey': 'what Floor Survey produced — its recovery PDF and figures',
+    'Distress Survey': 'the plan-with-pins survey picture and the deliberate Save field checkpoint',
     'Diagnostics': 'figures produced by Diagnostics',
     'Report': 'pictures placed in the report',
     'Other': 'stored files that belong to none of the above',
@@ -281,6 +283,56 @@
         'could be written out. They are still in the File Cabinet.');
     }
 
+    /**
+     * Distress Survey picture — plan with numbered pins, one per level.
+     *
+     * Floor Survey's recovery visual is a stored PDF. Distress has never had
+     * that. Tim asked for a picture of the survey first; this draws it from
+     * the same stored plans and pins the pin list already uses, at the same
+     * moment the copy is taken. Capture and Save are untouched.
+     */
+    let distressPicturesDrawn = 0;
+    const Picture = window.ToolboxExplorerDistressPicture;
+    if (unreadable.distress) {
+      missing.push('A picture of the Distress Survey (plan with numbered pins). ' +
+        'The stored Distress Survey could not be read, so none was drawn.');
+    } else if (Picture && typeof Picture.buildDistressSurveyPictures === 'function' &&
+        components.distress) {
+      const loadMedia = async function (mediaId) {
+        const id = trim(mediaId);
+        if (!id) return null;
+        const key = 'media/' + id;
+        const loaded = await options.fetchObject(options.id, key);
+        // exploreFetchObject → responseBlob returns { buffer, type, blob }.
+        return {
+          buffer: loaded && loaded.buffer,
+          contentType: (loaded && (loaded.type || loaded.contentType)) || '',
+        };
+      };
+      try {
+        const drawn = await Picture.buildDistressSurveyPictures({
+          distress: components.distress,
+          plans: components.plans,
+          loadMedia: loadMedia,
+        });
+        const pictures = (drawn && drawn.pictures) || [];
+        for (let pi = 0; pi < pictures.length; pi += 1) {
+          const picture = pictures[pi];
+          const folder = 'Distress Survey';
+          const path = uniqueIn(used, folder, picture.fileName);
+          zip.file(root + '/' + path, picture.blob);
+          folders[folder] = (folders[folder] || 0) + 1;
+          distressPicturesDrawn += 1;
+        }
+        ((drawn && drawn.notes) || []).forEach(function (note) {
+          missing.push(note);
+        });
+      } catch (_) {
+        missing.push('A picture of the Distress Survey (plan with numbered pins). ' +
+          'It could not be drawn from the stored plan and pins.');
+      }
+    }
+
     const mapCsv = Summary.mediaMapCsv(mediaMap);
     if (mapCsv) {
       zip.file(root + '/Technical/Photograph and plan file names.csv', mapCsv);
@@ -291,12 +343,13 @@
      *
      * This used to test whether a folder existed. A Floor Survey figure and a
      * Floor Survey recovery PDF both land in Floor Survey/, so a job with a
-     * figure and no PDF was told it had a PDF. And whether Distress
-     * photographs exist says nothing at all about whether a Distress PDF
-     * does -- Toolbox does not produce one either way -- so one gated the
-     * other for no reason and both lines vanished together.
+     * figure and no PDF was told it had a PDF. Counted by purpose now, which
+     * is what the thing IS.
      *
-     * Counted by purpose now, which is what the thing IS.
+     * Distress used to disclose that Toolbox produces no PDF. The recovery
+     * copy now draws plan+pins pictures instead; when those land, that is the
+     * survey picture. A finished Distress PDF is still not produced — say so
+     * only when there was distress work but no picture could be drawn.
      */
     if (!havePurpose['floor-pdf']) {
       sayAbsent('floor',
@@ -306,10 +359,38 @@
         'so whether it has one is unknown.');
     }
 
-    // Toolbox does not produce one, whatever else the job holds.
-    if (components.distress || unreadable.distress) {
-      missing.push('A PDF of the Distress Survey. Toolbox does not produce one.');
+    if ((components.distress || unreadable.distress) && !distressPicturesDrawn) {
+      const pinsExist = !!(components.distress && Array.isArray(components.distress.pins) &&
+        components.distress.pins.length);
+      if (unreadable.distress) {
+        // Already named above when the component itself could not be read.
+      } else if (pinsExist) {
+        // Per-level notes from the drawer already explain what failed; if
+        // somehow none were pushed, say the picture is missing once.
+        const alreadyTold = missing.some(function (line) {
+          return /picture of the Distress Survey/i.test(String(line || ''));
+        });
+        if (!alreadyTold) {
+          missing.push('A picture of the Distress Survey (plan with numbered pins). ' +
+            'None could be drawn for this job.');
+        }
+      }
     }
+
+    // A deliberate-Save field checkpoint is recovery JSON, not a survey PDF.
+    // A person-facing Distress picture/PDF remains a separate later slice.
+    if (havePurpose['distress-checkpoint']) {
+      // Packed under Distress Survey/ — nothing absent to announce.
+    } else if (components.distress || unreadable.distress) {
+      sayAbsent('distress',
+        'A Distress Survey field checkpoint. None is stored for this job' +
+        (havePurpose['distress-photo'] ? ', though its photographs are in Photographs/Distress Survey/.' : '.') +
+        ' Deliberate Save in Distress creates one.',
+        'A Distress Survey field checkpoint. The stored Distress Survey could not be read, ' +
+        'so whether it has one is unknown.');
+    }
+    // A finished Distress PDF remains later; #238 already ships the plan+pins
+    // survey picture, so do not claim "Toolbox produces no Distress visual."
 
     /**
      * The report, described by the files this copy actually wrote.

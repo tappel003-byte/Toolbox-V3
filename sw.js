@@ -15,8 +15,10 @@
 // sw.js file's own bytes change; a precached static asset edited without
 // bumping this stays served from the stale cache indefinitely on already
 // installed devices, invisibly, no matter how many times it's redeployed.
-const CACHE_NAME = 'toolbox-shell-v440';
+const CACHE_NAME = 'toolbox-shell-v537';
 const OFFLINE_DOCUMENT = '/index.html';
+/** PWA start_url is "/" — must resolve offline to the same shell as index.html. */
+const OFFLINE_ROOT = '/';
 const DISTRESS_DOCUMENT = '/distress-survey/survey.html';
 
 // HTML navigations that must be stored as fresh, non-redirected Responses.
@@ -31,7 +33,9 @@ const UNCACHED_TIMEOUT_MS = 30000;
 const STATIC_SHELL = [
   '/css/styles.css',
   '/css/report-builder.css',
+  '/css/survey-compare.css',
   '/css/plan-of-repair.css',
+  '/css/tls.css',
   '/js/sw-register.js',
   '/js/db.js',
   '/js/config.js',
@@ -47,11 +51,13 @@ const STATIC_SHELL = [
   '/js/recovered-photos.js',
   '/js/photo-viewer.js',
   '/js/distress-survey/mount.js',
+  '/js/distress-checkpoint.js',
   '/js/floor-survey/floor-survey.js',
   '/js/floor-survey/floor-survey.css',
   '/js/diagnostics.js',
   '/js/sync.js',
   '/js/explorer-summary.js',
+  '/js/explorer-distress-picture.js',
   '/js/explorer-archive.js',
   '/js/explorer-map.js',
   '/js/file-explorer.js',
@@ -68,9 +74,14 @@ const STATIC_SHELL = [
   '/js/report-rail.js',
   '/js/report-cover-layout.js',
   '/js/pen-log.js',
-  '/js/report-lookbook.js',
+  '/js/drop-box.js',
+  '/js/survey-compare.js',
   '/js/report-builder.js',
+  '/js/vendor/fabric.min.js',
+  '/js/vendor/fluent-icons.js',
+  '/js/por-fabric.js',
   '/js/plan-of-repair.js',
+  '/js/job-walk.js',
   '/js/app.js',
   '/lookbook-viewer/lookbook.css',
   '/lookbook-viewer/lookbook.js',
@@ -83,6 +94,7 @@ const STATIC_SHELL = [
   '/icons/report-builder.png',
   '/brand/sandia-geo.png',
   '/brand/tls-foundations.jpg',
+  '/brand/plan-of-repair.webp',
 ];
 
 /** fetch with a deadline, so a dead link fails instead of waiting. */
@@ -128,6 +140,12 @@ async function cacheCleanDocument(cache, urlPath, deadlineMs) {
 async function cacheOfflineDocuments(cache) {
   for (let i = 0; i < CLEAN_DOCUMENTS.length; i += 1) {
     await cacheCleanDocument(cache, CLEAN_DOCUMENTS[i], UNCACHED_TIMEOUT_MS);
+  }
+  // Mirror the shell under "/" so a cold PWA start (manifest start_url) works
+  // offline without waiting on the network-first navigate timeout.
+  const indexCached = await cache.match(OFFLINE_DOCUMENT);
+  if (indexCached) {
+    await cache.put(OFFLINE_ROOT, indexCached.clone());
   }
 }
 
@@ -194,7 +212,15 @@ self.addEventListener('fetch', (event) => {
     }
 
     event.respondWith(
-      fetchWithin(req, NAVIGATE_TIMEOUT_MS).catch(() => caches.match(OFFLINE_DOCUMENT))
+      fetchWithin(req, NAVIGATE_TIMEOUT_MS).catch(async () => {
+        // Prefer an exact match for "/", then the canonical index shell.
+        if (url.pathname === OFFLINE_ROOT || url.pathname === '') {
+          return (await caches.match(OFFLINE_ROOT)) ||
+            (await caches.match(OFFLINE_DOCUMENT));
+        }
+        return (await caches.match(OFFLINE_DOCUMENT)) ||
+          (await caches.match(OFFLINE_ROOT));
+      })
     );
     return;
   }
