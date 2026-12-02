@@ -23,7 +23,7 @@ Updated by: Claude — Dec 1–2 work read from the history and recorded below; 
 | Integration tip | `bd7c813` — Customer Files rows show the floor survey date; toolbox-shell-v537 |
 | Stage tip SHAs | Stage 1 `dcf590e` · Stage 2 `60298d8` · Stage 3 `b6318df` · Stage 4 `b151d54` · CC-fix `63584a9` · CC2 `ab7e903` · CC3 `5c4d240` · Chrome `14bd97e` · Chrome-layout `56787b2` · **Chrome-collapse** `e423a01` |
 | Fabric | **5.3.0** MIT vendored at `js/vendor/fabric.min.js` (+ `STATIC_SHELL`) |
-| Shell | `toolbox-shell-v537` |
+| Shell | `toolbox-shell-v538` |
 | Not done | Do not merge to `main` unless Tim promotes. Do not deploy Sync Worker. **Do not strip POR or Report Builder controls or icons.** |
 
 When an agent finishes its turn of work, it **must** update this table to name who has the ball next. Tim can ask “who has the ball?” anytime; the answer is this row.
@@ -68,6 +68,8 @@ Claude workspace (`vigilant-mayer`, merged) — each is in `DECISIONS.md`:
 Cursor (all merged): Distress field checkpoint, Distress picture in the Explorer copy, Floor→Distress contour
 findability, Check In on Customer Files rows, no Open on Cabinet index / Trash records, iPhone top-bar and Explorer
 left-edge fixes. `cursor/contour-findability-8aaa` is superseded by the `-0473` copy that merged.
+
+Dec 2 (after the merge): zoomed pan now covers every slide (`js/report-builder.js`, shell v538). `tests/report-zoomed-drag-all-slides.mjs` is written and has **not been run**: the sandbox refused to start the local test server. Run it before relying on the change.
 
 Still failing on integration before this work: `report-floor-chrome-move`, `report-floor-flex-compose`,
 `report-builder-pictures` (timeout). No test yet fails a shell change without a `CACHE_NAME` bump.

@@ -4472,12 +4472,25 @@ body.is-presenting { overflow: hidden; }
   scrollbar-color: rgba(7, 40, 61, 0.45) rgba(8, 32, 54, 0.08);
 }
 
-/* Zoomed: the drawing is part of the canvas you move around. */
+/* Zoomed: every slide, and the drawing on it, is part of the canvas you move around. */
+.rb-stage--zoomed .rb-sheet,
 .rb-stage--zoomed .rb-topo-live {
   cursor: grab;
 }
 
+.rb-stage--zoomed .rb-sheet [contenteditable="true"] {
+  cursor: text;
+}
+
+.rb-stage--zoomed .rb-sheet a,
+.rb-stage--zoomed .rb-sheet button,
+.rb-stage--zoomed .rb-sheet label,
+.rb-stage--zoomed .rb-sheet select {
+  cursor: pointer;
+}
+
 .rb-stage--zoomed.is-panning,
+.rb-stage--zoomed.is-panning .rb-sheet,
 .rb-stage--zoomed.is-panning .rb-topo-live {
   cursor: grabbing;
 }

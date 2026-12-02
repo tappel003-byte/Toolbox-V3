@@ -10321,12 +10321,31 @@
       function overLiveDrawing(target) {
         return !!(target && target.closest && target.closest('.rb-topo-live'));
       }
+      // Anything on a slide that already owns a drag or a click keeps it: its
+      // buttons, text being typed, the move / resize grips, pins, annotations,
+      // the compass, and the small Floor boxes (legend, readings pill).
+      // Everything else on the sheet, on any slide, is canvas.
+      var OWNS_POINTER = 'a, button, input, textarea, label, select, ' +
+        '[contenteditable="true"], [data-rb-brand-resize], [data-rb-cover-resize], ' +
+        '[data-rb-cover-move], [data-rb-penlog-resize], .rb-penlog__pin, ' +
+        '[data-rb-ov], [data-rb-ov-resize], .rb-rail__compass, [data-rb-floor-resize], ' +
+        '[data-rb-floor-kind="legend"], [data-rb-floor-kind="pill"], ' +
+        '[data-rb-floor-overview]';
+      function startsPan(event) {
+        var target = event.target;
+        if (!target || !target.closest) return false;
+        if (overLiveDrawing(target)) return true;
+        if (!target.closest('.rb-sheet')) return false;
+        var sheet = target.closest('.rb-sheet');
+        if (sheet.classList.contains('rb-sheet--inking')) return false;
+        return !target.closest(OWNS_POINTER);
+      }
       stageEl.addEventListener('pointerdown', function (event) {
         if (!stageEl.classList.contains('rb-stage--zoomed')) return;
         if (event.button !== 0 && event.button !== 1) return;
-        if (!overLiveDrawing(event.target)) return;
+        if (!startsPan(event)) return;
         event.preventDefault();
-        event.stopPropagation();
+        if (overLiveDrawing(event.target)) event.stopPropagation();
         grab = {
           id: event.pointerId,
           x: event.clientX,

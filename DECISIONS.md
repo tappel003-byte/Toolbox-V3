@@ -863,6 +863,17 @@ Tim: "Sean Calvert says today's date and time. That is not when I did the floor 
 
 ---
 
+## Report Builder: zoomed in, every slide is a canvas you move around (DECIDED Tim, Dec 2, 2026)
+
+Tim, after the Floor Survey drawing started panning the sheet when zoomed: "I wanted that, I think, for all of the slides, not just the topo."
+
+- Zoomed past **Fit**, a drag that starts on empty page scrolls the sheet on every slide: cover, Discussion, Pictures, Picture/Damage Locations, Floor. Same hand cursor.
+- Anything that already owns a pointer keeps it: buttons and links, text being typed, the move and resize grips, pins, annotations, the compass, and the legend and readings pill. Drawing or text-box tools being armed also keep it.
+- At Fit nothing changes. No button and no mode.
+- Test: `tests/report-zoomed-drag-all-slides.mjs` (written; not yet run, see `SESSION_STATE.md`).
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.
