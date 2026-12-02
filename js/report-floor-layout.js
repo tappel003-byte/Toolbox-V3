@@ -759,6 +759,12 @@
           // and removing the view left it there (CLAUDE-017).
           if (!isBoundarySlotId(overlay.id)) return;
           if (readingsOnly && overlay.kind === 'legend') return;
+          // The Legend switch in the rail is the sheet's answer (Tim, Dec 2, 2026:
+          // "make sure the legend on off actually works"). The record keeps a
+          // legend overlay for every boundary slot, so before this the switch
+          // changed the rail and the colour scale stayed on the page.
+          if (overlay.kind === 'legend' && options.settings &&
+              options.settings.showLegend === false) return;
           var stats = statsList[overlay.statsIndex];
           if (!stats) return;
           var slotNow = scaleSlot(overlay.statsIndex || 0);

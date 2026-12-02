@@ -899,6 +899,16 @@ Tim: "I don't want this picture from Quick Capture anymore, and I can't delete i
 
 ---
 
+## Report Builder: the Legend switch turns the colour scale on and off (FIXED Tim, Dec 2, 2026)
+
+Tim, looking at a black-and-white contour slide with the colour scale on it: "I don't need that for black and white contours... just make sure the legend on off actually works. That's all."
+
+- On a one-view Floor sheet the colour scale was drawn from the book's overlay record whatever the Legend switch said, so turning it off changed the rail and left the scale on the page. It is now drawn only when the view's Legend is on, in the editor, Present and the PDF.
+- Nothing else changes: no rule ties the scale to the contour mode, and the switch's default is as it was. A one-view sheet that had passed through Add view / Remove view carries Legend off and now shows none, which is what its switch already said.
+- Not run in a browser (the sandbox would not start a test server).
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.
