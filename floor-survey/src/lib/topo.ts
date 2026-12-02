@@ -195,9 +195,19 @@ export function buildGrid(
       }
       const rawValue = tps ? evalTps(tps, px, py) : interpolateIdw(px, py, activePoints, 2);
       // The topo should never invent elevations beyond the measured high/low.
-      // TPS can mathematically overshoot near an edge; clamping keeps every
-      // rendered color and contour inside the same range shown in the legend.
-      values[idx] = Math.max(minV, Math.min(maxV, rawValue));
+      // TPS can mathematically overshoot near an edge, and the contour levels
+      // are limited to the measured range, so every rendered color and contour
+      // still stays inside the range shown in the legend.
+      //
+      // But the surface is NOT flattened to exactly the high and low. Clamped
+      // there, every overshoot cell held exactly the top value, and the contour
+      // AT that value (a level whenever the readings are in tenths) snapped to
+      // the centres of those flat cells -- a stair-step line, with nothing wrong
+      // in the survey (Tim, Dec 2, 2026, Goebbel: 2,094 cells sat at exactly the
+      // high). A margin beyond the range keeps the values bounded while the line
+      // at the highest and lowest level crosses between cells like every other.
+      const margin = Math.max(0.1, (maxV - minV) * 0.5);
+      values[idx] = Math.max(minV - margin, Math.min(maxV + margin, rawValue));
       mask[idx] = 1;
     }
   }

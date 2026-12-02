@@ -820,6 +820,26 @@ Calvert cover: "Survey Date:" was blank although Floor Survey had 11/21/2026. Th
 
 ---
 
+## Report Builder: zoomed in, you move around the canvas (DECIDED Tim, Dec 2, 2026)
+
+Tim: "How do you know you're moving it to the right location if you can't see the whole thing? As soon as it's zoomed, you're just moving around the canvas." Zoomed in, a click-and-hold on the live Floor Survey drawing moved the plan inside its frame, so a second person trying to look around the sheet kept moving the topo.
+
+- At **Fit** nothing changes: dragging the drawing moves the plan, and the wheel zooms it.
+- **Zoomed past Fit:** dragging the drawing scrolls the sheet, the wheel scrolls it, and neither reaches the plan. The cursor is a hand. Pinch (ctrl + wheel) is left to the browser. Boxes on the sheet (legend, readings pill, aerial, text) keep their own drags.
+- No button and no mode. Moving the plan inside its frame is a Fit-size action.
+- Test: `tests/report-zoomed-drag-scrolls-canvas.mjs`.
+
+---
+
+## Floor Survey: contours no longer stair-step at the high and low (FIXED Tim, Dec 2, 2026)
+
+Goebbel's Picture Locations sheet showed a blocky stair-step contour under the top wall. Nothing was wrong in the survey. The topo surface was flattened to exactly the highest and lowest readings; where the interpolation overshoots (near an edge, away from the readings) hundreds of cells held exactly the top value, and the contour at that level — a level whenever readings are in tenths — snapped to the centres of those flat cells. On that job 2,094 cells sat at exactly the high.
+
+- The surface now keeps a margin beyond the measured range before it is bounded, so the line at the highest and lowest level crosses between cells like every other. Contour levels are still limited to the measured range, so no line, colour or legend value goes outside it.
+- Only contours near an overshoot change; the rest of a drawing is unchanged. A named capture-app change under the Oct 4 rule.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

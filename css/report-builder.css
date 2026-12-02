@@ -4472,6 +4472,16 @@ body.is-presenting { overflow: hidden; }
   scrollbar-color: rgba(7, 40, 61, 0.45) rgba(8, 32, 54, 0.08);
 }
 
+/* Zoomed: the drawing is part of the canvas you move around. */
+.rb-stage--zoomed .rb-topo-live {
+  cursor: grab;
+}
+
+.rb-stage--zoomed.is-panning,
+.rb-stage--zoomed.is-panning .rb-topo-live {
+  cursor: grabbing;
+}
+
 .rb-stage--zoomed::-webkit-scrollbar {
   width: 12px;
   height: 12px;

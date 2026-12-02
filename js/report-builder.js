@@ -10306,6 +10306,59 @@
     if (zoomOut) zoomOut.addEventListener('click', function () { stepZoom(root, -1); });
     if (zoomLevel) zoomLevel.addEventListener('click', function () { resetZoom(root); });
 
+    // Zoomed in past Fit, the drawing is part of the canvas you are moving
+    // around, not something to reposition (Tim, Dec 2, 2026: "how do you know
+    // you're moving it to the right location if you can't see the whole
+    // thing? ... as soon as it's zoomed, you're just moving around the
+    // canvas"). So a drag on the live drawing scrolls the stage, and the wheel
+    // scrolls it too, and neither reaches the plan's own pan / zoom. At Fit, with
+    // the whole sheet in view, the drawing moves and zooms exactly as it did.
+    // Boxes on the sheet (legend, readings pill, aerial, text) keep their own drags.
+    (function wireZoomedCanvasPan() {
+      var stageEl = root.querySelector('.rb-stage');
+      if (!stageEl) return;
+      var grab = null;
+      function overLiveDrawing(target) {
+        return !!(target && target.closest && target.closest('.rb-topo-live'));
+      }
+      stageEl.addEventListener('pointerdown', function (event) {
+        if (!stageEl.classList.contains('rb-stage--zoomed')) return;
+        if (event.button !== 0 && event.button !== 1) return;
+        if (!overLiveDrawing(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        grab = {
+          id: event.pointerId,
+          x: event.clientX,
+          y: event.clientY,
+          left: stageEl.scrollLeft,
+          top: stageEl.scrollTop,
+        };
+        stageEl.classList.add('is-panning');
+        try { stageEl.setPointerCapture(event.pointerId); } catch (_) { /* older engines */ }
+      }, true);
+      stageEl.addEventListener('pointermove', function (event) {
+        if (!grab || event.pointerId !== grab.id) return;
+        stageEl.scrollLeft = grab.left - (event.clientX - grab.x);
+        stageEl.scrollTop = grab.top - (event.clientY - grab.y);
+      });
+      function endGrab(event) {
+        if (!grab || event.pointerId !== grab.id) return;
+        grab = null;
+        stageEl.classList.remove('is-panning');
+        try { stageEl.releasePointerCapture(event.pointerId); } catch (_) { /* already released */ }
+      }
+      stageEl.addEventListener('pointerup', endGrab);
+      stageEl.addEventListener('pointercancel', endGrab);
+      // The wheel moves around the canvas instead of zooming the plan. Pinch
+      // (ctrl + wheel) is left to the browser.
+      stageEl.addEventListener('wheel', function (event) {
+        if (event.ctrlKey || !stageEl.classList.contains('rb-stage--zoomed')) return;
+        if (!overLiveDrawing(event.target)) return;
+        event.stopPropagation();
+      }, true);
+    })();
+
     var draftBtn = root.querySelector('#rb-draft');
     function syncDraftButton() {
       if (!draftBtn) return;
