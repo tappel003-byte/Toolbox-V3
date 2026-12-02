@@ -1710,6 +1710,30 @@
       page.reportText.phone = phone;
       page.reportText.street = street;
       page.reportText.cityLine = cityLine;
+
+      // Survey date: Floor Survey owns it and it can be set after the report was
+      // assembled, so the cover reads it from the record on every open. The
+      // cover only captured it once at assembly, so a job whose date was set
+      // later printed a blank "Survey Date:" (Tim, Dec 2, 2026, Calvert).
+      // A date the investigator typed over on the cover is left alone: it is
+      // refreshed only while the cover still holds what was seeded.
+      var liveIso = record.floorSurvey && typeof record.floorSurvey.inspectionDate === 'string'
+        ? record.floorSurvey.inspectionDate.trim() : '';
+      var liveText = liveIso ? formatSurveyDate(liveIso, false) : '';
+      if (liveText) {
+        var heldDate = coverPlain(page.reportText.surveyDate);
+        var seededBefore = String(page.meta.coverSurveyDateSeeded || '') ||
+          (page.meta.floorSurveyDate ? formatSurveyDate(page.meta.floorSurveyDate, false) : '');
+        if (!heldDate || heldDate === seededBefore) {
+          if (heldDate !== liveText) changed = true;
+          page.reportText.surveyDate = liveText;
+          page.meta.coverSurveyDateSeeded = liveText;
+        }
+        if (page.meta.floorSurveyDate !== liveIso) {
+          page.meta.floorSurveyDate = liveIso;
+          changed = true;
+        }
+      }
     });
     return changed;
   }

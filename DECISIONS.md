@@ -810,6 +810,16 @@ Calvert Figure 1: the boundary was named "Main Floor" after the report was assem
 
 ---
 
+## The cover's survey date follows Floor Survey (FIXED Tim, Dec 2, 2026)
+
+Calvert cover: "Survey Date:" was blank although Floor Survey had 11/21/2026. The cover captured the date once, when the report was assembled, and never read it again; the figure sheets read it live, so they showed it and the cover did not.
+
+- On every open the cover takes the date from the Customer File's Floor Survey, the same way name, email, phone and address already come from Customer Information.
+- A date the investigator typed over on the cover is left alone. It is refreshed only while the cover still holds the date it was seeded with.
+- Test: `tests/report-cover-live-survey-date.mjs`.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.
