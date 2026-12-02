@@ -840,6 +840,18 @@ Goebbel's Picture Locations sheet showed a blocky stair-step contour under the t
 
 ---
 
+## Report Builder: the Point label seat belongs to the slide (FIXED Tim, Dec 2, 2026)
+
+The seat buttons (Left / Right, Top / Middle / Bottom, Center, Label gap) did nothing in the report rail. The seat was applied by writing a label position onto every reading, and the report's drawing is built to discard changes to readings — so the slide never moved. Worse, the same click was also saved straight onto the survey's readings in Floor Survey. Tim: "Report Builder only needs to worry about Report Builder. I do not need it written back to Floor Survey."
+
+- In Report Builder the seat and gap are saved in the slide's own settings (`labelSeat`, `labelGapSteps`) and applied when the slide is drawn — in the editor, Presentation and the PDF. Nothing is written to the survey.
+- A seat on a slide parks every label on that slide over whatever was nudged by hand in the field. A slide with no seat keeps the field's positions.
+- The Floor Survey screen is unchanged: the seat still writes to the readings there.
+- A report slide on which a seat button was pressed before this change may have changed Floor Survey's label positions for that level without showing it.
+- Test: `tests/report-label-seat.mjs`.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

@@ -389,7 +389,15 @@ function labelOffsetFor(
   text: string,
   fontPx: number,
   weight: string,
+  seat?: { seat: LabelSeatSelection; gapSteps?: number } | null,
 ): { dx: number; dy: number } {
+  // A seat chosen in Report Builder parks every label on this slide, over
+  // whatever the field nudged. It lives in the slide's settings, not on the point.
+  if (seat) {
+    const { w: seatW } = measureLabel(text, fontPx, weight);
+    const k = labelChromeK(fontPx);
+    return labelSeatOffset(seat.seat, seatW, fontPx, 4 * k, 2.5 * k, seat.gapSteps ?? LABEL_GAP_DEFAULT);
+  }
   if (p.labelDx !== undefined || p.labelDy !== undefined) {
     return { dx: p.labelDx ?? 0, dy: p.labelDy ?? 0 };
   }
@@ -407,8 +415,14 @@ function labelOffsetFor(
 }
 
 // Where the label sits (top-left corner) for a given point in image coords.
-function labelAnchor(p: SurveyPoint, fontPx: number, weight: string, text: string) {
-  const { dx, dy } = labelOffsetFor(p, text, fontPx, weight);
+function labelAnchor(
+  p: SurveyPoint,
+  fontPx: number,
+  weight: string,
+  text: string,
+  seat?: { seat: LabelSeatSelection; gapSteps?: number } | null,
+) {
+  const { dx, dy } = labelOffsetFor(p, text, fontPx, weight, seat);
   return { x: p.x + dx, y: p.y + dy };
 }
 
@@ -582,9 +596,9 @@ export function TopoTab({
    * Last applied label seat (side×height, or Center). Highlight only — offsets
    * live on each point. Default Right+Bottom matches the long-standing park.
    */
-  const [labelSeat, setLabelSeat] = useState<LabelSeatSelection>(DEFAULT_LABEL_SEAT);
+  const [fieldLabelSeat, setLabelSeat] = useState<LabelSeatSelection>(DEFAULT_LABEL_SEAT);
   /** Gap −/+ off the dot for the current seat. Free drag still nudges one label. */
-  const [labelGapSteps, setLabelGapSteps] = useState(LABEL_GAP_DEFAULT);
+  const [fieldLabelGapSteps, setLabelGapSteps] = useState(LABEL_GAP_DEFAULT);
   /** Last parent tab, so Close then the pill returns to the same group. */
   const [lastTrialDoor, setLastTrialDoor] = useState<TrialDoorKey | null>(null);
   /** Which child tab is open per parent (visit memory only; not a setting). */
@@ -761,6 +775,19 @@ export function TopoTab({
         showHighLow: false,
       })
     : resolveSettings(settings);
+  // Report Builder (a host-owned mount): the seat is part of THIS slide's
+  // settings, saved with the report, and never written to the survey's
+  // readings. The field screen keeps it per point, as it always has.
+  const reportSeat =
+    settingsOwnedByHost && resolved.labelSeat
+      ? { seat: resolved.labelSeat, gapSteps: resolved.labelGapSteps }
+      : null;
+  const labelSeat: LabelSeatSelection = settingsOwnedByHost
+    ? resolved.labelSeat ?? DEFAULT_LABEL_SEAT
+    : fieldLabelSeat;
+  const labelGapSteps: number = settingsOwnedByHost
+    ? resolved.labelGapSteps ?? LABEL_GAP_DEFAULT
+    : fieldLabelGapSteps;
 
   // Persist legend scale/position per Customer File on this device (capture only).
   const legendHydratedRef = useRef(false);
@@ -1069,7 +1096,7 @@ export function TopoTab({
       for (const p of visiblePoints) {
         const text = p.value.toFixed(dec);
         const { w, h } = measureLabel(text, fontPx, weight);
-        const a = labelAnchor(p, fontPx, weight, text);
+        const a = labelAnchor(p, fontPx, weight, text, reportSeat);
         if (x >= a.x - pad && x <= a.x + w + pad && y >= a.y - pad && y <= a.y + h + pad) {
           return { kind: "label", point: p };
         }
@@ -1168,6 +1195,10 @@ export function TopoTab({
     seat: LabelSeatSelection,
     gapSteps: number = labelGapSteps,
   ) {
+    if (settingsOwnedByHost) {
+      onSettingsChange(resolveSettings({ ...resolved, labelSeat: seat, labelGapSteps: gapSteps }));
+      return;
+    }
     setLabelSeat(seat);
     setLabelGapSteps(gapSteps);
     const fontPx = pointLabelFontImg(resolved.pointLabelFontSize, floor);
@@ -1211,7 +1242,8 @@ export function TopoTab({
     // Center stays on the dot; gap only walks side seats. Still remember the
     // step so leaving Center picks it up.
     if (labelSeat.mode === "center") {
-      setLabelGapSteps(next);
+      if (settingsOwnedByHost) onSettingsChange(resolveSettings({ ...resolved, labelSeat, labelGapSteps: next }));
+      else setLabelGapSteps(next);
       return;
     }
     applyLabelSeat(labelSeat, next);
@@ -1539,6 +1571,7 @@ export function TopoTab({
                   text,
                   fontPx,
                   resolved.pointLabelWeight,
+                  reportSeat,
                 );
                 startDx = off.dx;
                 startDy = off.dy;
@@ -3337,10 +3370,13 @@ export function renderTopoTop(
       const t = p.value.toFixed(resolved.decimalPlaces);
       return isOffSurface(p) ? `(${t})` : t;
     };
+    const slideSeat = resolved.labelSeat
+      ? { seat: resolved.labelSeat, gapSteps: resolved.labelGapSteps }
+      : null;
     const offsetOf = (p: SurveyPoint, isLive: boolean) => {
       if (isLive) return { dx: live!.dx, dy: live!.dy };
       const text = labelTextOf(p);
-      return labelOffsetFor(p, text, fontPx, weight);
+      return labelOffsetFor(p, text, fontPx, weight, slideSeat);
     };
     const rectFor = (p: SurveyPoint) => {
       const isLive = !!(live && live.id === p.id);

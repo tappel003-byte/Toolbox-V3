@@ -185,6 +185,8 @@ export interface SurveyPoint {
 }
 
 
+import type { LabelSeatSelection } from "./label-seat";
+
 export interface RenderSettings {
   mode: "contour-fill" | "contour-cells" | "contour-bw" | "points-only";
   interval: number; // legacy alias for contourStep
@@ -203,6 +205,14 @@ export interface RenderSettings {
    * typed, and only the display rounds.
    */
   decimalPlaces: number;
+  /**
+   * Report Builder only: where every reading label sits on THIS slide. Owned by
+   * the report and applied when the slide is drawn, so it never writes the
+   * survey's readings. Unset means each label sits where Floor Survey put it.
+   */
+  labelSeat?: LabelSeatSelection;
+  /** The −/+ gap for that seat. */
+  labelGapSteps?: number;
   palette:
     | "brown"
     | "rainbow"
