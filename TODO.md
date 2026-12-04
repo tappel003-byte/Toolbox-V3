@@ -48,8 +48,9 @@ approval to build.
 
 **Known problems**
 
-- Nothing stops a shell change shipping without a `CACHE_NAME` bump in `sw.js`. It happened once (v515, Nov 25) and
-  Refresh never turned red. A test that fails when a file in `STATIC_SHELL` changes without a bump would close it.
+- ~~Nothing stops a shell change shipping without a `CACHE_NAME` bump in `sw.js`.~~ `tests/shell-cache-bump.mjs`
+  (Dec 4, 2026) fails when a cached file changes without a bump, or when `SESSION_STATE.md`'s shell line disagrees
+  with `sw.js`. Plain Node + git; run it before merging: `node tests/shell-cache-bump.mjs`.
 - `tests/report-floor-chrome-move.mjs` and `tests/report-floor-flex-compose.mjs` fail on the integration branch
   without any recent change (per-view legends and pills on multi-view sheets). `tests/report-builder-pictures.mjs`
   times out at its "add a third photo" step.
