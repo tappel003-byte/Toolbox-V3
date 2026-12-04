@@ -909,6 +909,18 @@ Tim, looking at a black-and-white contour slide with the colour scale on it: "I 
 
 ---
 
+## Report Builder saves the report and nothing else, and saves when the page closes (FIXED Tim, Dec 4, 2026)
+
+Tim, on an unfinished report: "if I don't finish a report and I close it and open it back up, I've lost that information... that needs fixed immediately."
+
+- **Closing the page.** The report autosaves after a pause of about a second. Closing the tab, backgrounding the app or pressing Refresh inside that pause lost the edit, because only the Customer File editor had told the app to save on close. Report Builder now registers its save with the app (`registerFlush`), so the page being hidden or closed and the Refresh button write what is pending. Leaving by the browser's Back button or a link starts the write too.
+- **Other parts of the file.** Report Builder held the whole Customer File from the moment it opened and wrote it all back, so Distress, the customer's details or a check-out mark that changed meanwhile were overwritten by the older copy. Before each save it now takes every part of the stored file except the report, and writes only the report. (Floor Survey and the plans were already handled this way.)
+- A Quick Capture photo taken off the report with the ✕ writes its untick to the stored file before the report saves.
+- Photo folders: if saving a tick fails (a copy another device holds is read-only) it now says so instead of doing nothing.
+- Limit: a write started as the page closes is best effort, as it is for the Customer File editor. Not run in a browser (the sandbox would not start a test server); `tests/report-save-keeps-other-components.mjs` is written and has not run.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

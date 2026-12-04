@@ -3690,6 +3690,12 @@
     var customerFileId = options && options.customerFileId;
     var onBack = options && options.onBack;
     var onOpenSource = options && options.onOpenSource;
+    // The page closing, the tab going to the background and Refresh all ask the
+    // app to save what is pending. The report is autosaved after a pause of a
+    // second or so, and without this a close inside that pause lost the edit.
+    if (options && typeof options.registerFlush === 'function') {
+      options.registerFlush(function (opts) { return flushSave(opts); });
+    }
 
     var sequence = withProperty(blankSequence(), null);
     var pages = sequence.pages.slice();
@@ -4263,8 +4269,16 @@
       }
       return window.ToolboxDB.getCustomerFile(customerFileId).then(function (stored) {
         if (!stored || !workingRecord) return;
-        if (stored.floorSurvey) workingRecord.floorSurvey = stored.floorSurvey;
-        if (stored.planSetup) workingRecord.planSetup = stored.planSetup;
+        // Report Builder owns the report and nothing else. It held the whole
+        // Customer File from the moment it opened and wrote the whole thing
+        // back, so Distress, the customer's details or a check-out mark that
+        // changed meanwhile were overwritten with the older copy. Take every
+        // other part as it is stored now; only the report is written from here.
+        Object.keys(stored).forEach(function (key) {
+          // updatedAt is this save's own (set just before this runs).
+          if (key === 'reportBuilder' || key === 'report' || key === 'updatedAt') return;
+          workingRecord[key] = stored[key];
+        });
       }).catch(function () {
         /* offline or unreadable — keep what is in hand rather than losing the report */
       });
@@ -4575,6 +4589,10 @@
     // closed after leave cannot rewrite an expired report session.
     var visitAlive = true;
     mountCleanup = function () {
+      // Leaving by the browser's Back button or a link skips the Back / Done
+      // buttons, which are the only other things that wait for a save. Start
+      // the write for whatever is still pending before the screen goes.
+      if (dirty && workingRecord) flushSave().catch(function () {});
       visitAlive = false;
       if (window.ToolboxPhotoViewer && typeof window.ToolboxPhotoViewer.close === 'function') {
         try { window.ToolboxPhotoViewer.close({ discard: true }); } catch (_) {}
@@ -7644,6 +7662,7 @@
       var current = activePage();
       if (!key || !current || current.type !== 'pictures') return;
       current.meta = current.meta || {};
+      var qcWritten = Promise.resolve();
       var goneFrom = current.evidence && Array.isArray(current.evidence.photos)
         ? current.evidence.photos.filter(function (p) { return p && p.key === key; })[0] : null;
       var goneCaptions = (current.reportText && current.reportText.captions) || {};
@@ -7662,6 +7681,18 @@
         if (workingRecord && workingRecord.distress) {
           workingRecord.distress.updatedAt = new Date().toISOString();
         }
+        // Distress belongs to its own component: write the untick to the stored
+        // record now, and only then let the report's autosave run, so the save
+        // reads it back rather than undoing it.
+        qcWritten = window.ToolboxDB.getCustomerFile(customerFileId).then(function (stored) {
+          if (!stored || !stored.distress || !Array.isArray(stored.distress.quickCapture)) return null;
+          stored.distress.quickCapture.forEach(function (item) {
+            if (item && item.id === qcId) { item.tagged = false; item.reportTag = false; }
+          });
+          stored.distress.updatedAt = new Date().toISOString();
+          stored.updatedAt = stored.distress.updatedAt;
+          return window.ToolboxDB.saveCustomerFile(stored);
+        }).catch(function () { /* the report still drops it; Photo folders shows the tick */ });
       } else {
         var gone = Array.isArray(current.meta.removedPhotoKeys) ? current.meta.removedPhotoKeys : [];
         if (gone.indexOf(key) < 0) gone.push(key);
@@ -7672,8 +7703,8 @@
         current.meta.removedPhotoInfo[key] = photoLabel(goneFrom && goneFrom.displayNumber, goneFrom) +
           (said ? ' \u2014 ' + said : '');
       }
-      markDirty();
       renderPages();
+      qcWritten.then(function () { markDirty(); });
     });
 
     sheetEl.addEventListener('click', function (event) {

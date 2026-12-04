@@ -3156,6 +3156,7 @@
     // needing a second load.
     window.ToolboxReportBuilder.mount(app, {
       customerFileId: id,
+      registerFlush: registerActiveFlush,
       onBack: leave,
       onOpenSource: function (appKey) {
         window.location.hash = '#/file/' + encodeURIComponent(id) + '/' + appKey;

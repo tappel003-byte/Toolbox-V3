@@ -462,7 +462,16 @@
     item.reportTag = !!on;
     record.distress.updatedAt = new Date().toISOString();
     record.updatedAt = record.distress.updatedAt;
-    await window.ToolboxDB.saveCustomerFile(record);
+    try {
+      await window.ToolboxDB.saveCustomerFile(record);
+    } catch (err) {
+      // A copy another device holds is read-only here, and a failed save must
+      // not look like a tick that quietly did nothing.
+      currentItems = allItems(await window.ToolboxDB.getCustomerFile(ownerFileId).catch(function () { return record; }));
+      renderBody();
+      setStatus((err && err.message) ? 'Could not save the tick: ' + err.message : 'Could not save the tick.');
+      return;
+    }
     currentItems = allItems(record);
     renderBody();
     if (!on || item.localFull === true) return;
