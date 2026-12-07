@@ -22,8 +22,9 @@ approval to build.
 
 - ~~**Haddow Figure 1.**~~ Confirmed by Tim, Dec 2, 2026 (root cause: a named boundary can carry the id `legacy`,
   fixed Dec 1, `DECISIONS.md`).
-- **Compare two surveys inside Toolbox.** The PDF back door is built (Customer Files, Compare surveys). A native
-  compare of two epochs inside a Customer File is not: still open where the second survey comes from.
+- **Compare two surveys inside Toolbox.** The PDF back door is built (Customer Files, Compare surveys). Several
+  surveys per Customer File are now built (Dec 7: ⋯ → New survey, date chips). Still to build, in order: Diagnostics →
+  Epoch comparing two of a file's own surveys from the real readings; then side-by-side figures per survey on the report.
 - **Read the numbers off PGG PDFs** (OCR reader). Not built; no go given.
 - **3D contour colours.** The 3D view draws contour lines in fixed near-black; there is no colour control.
 - **Diagnostics tiles.** Remove High/Low and Tilt & Deflection are placeholders marked "coming".

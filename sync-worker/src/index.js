@@ -412,11 +412,17 @@ function mediaIdsFromDiagnosticsComponent(diagnostics) {
 }
 
 function mediaIdsFromFloorComponent(floor) {
-  const layers = floor && floor.byCanvasId && typeof floor.byCanvasId === 'object' ? floor.byCanvasId : {};
+  // Every survey on the file: the working one and the ones kept beside it.
+  const maps = [floor && floor.byCanvasId && typeof floor.byCanvasId === 'object' ? floor.byCanvasId : {}];
+  (floor && Array.isArray(floor.otherSurveys) ? floor.otherSurveys : []).forEach(function (s) {
+    if (s && s.byCanvasId && typeof s.byCanvasId === 'object') maps.push(s.byCanvasId);
+  });
   const ids = [];
-  Object.keys(layers).forEach(function (key) {
-    const id = layers[key] && layers[key].recoveryPdfMediaId;
-    if (safeMediaId(id) && id.indexOf('fsrec_') === 0) ids.push(id);
+  maps.forEach(function (layers) {
+    Object.keys(layers).forEach(function (key) {
+      const id = layers[key] && layers[key].recoveryPdfMediaId;
+      if (safeMediaId(id) && id.indexOf('fsrec_') === 0) ids.push(id);
+    });
   });
   return ids;
 }

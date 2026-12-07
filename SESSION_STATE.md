@@ -23,7 +23,7 @@ Updated by: Claude — Dec 1–2 work read from the history and recorded below; 
 | Integration tip | `bd7c813` — Customer Files rows show the floor survey date; toolbox-shell-v537 |
 | Stage tip SHAs | Stage 1 `dcf590e` · Stage 2 `60298d8` · Stage 3 `b6318df` · Stage 4 `b151d54` · CC-fix `63584a9` · CC2 `ab7e903` · CC3 `5c4d240` · Chrome `14bd97e` · Chrome-layout `56787b2` · **Chrome-collapse** `e423a01` |
 | Fabric | **5.3.0** MIT vendored at `js/vendor/fabric.min.js` (+ `STATIC_SHELL`) |
-| Shell | `toolbox-shell-v545` |
+| Shell | `toolbox-shell-v546` |
 | Not done | Do not merge to `main` unless Tim promotes. Do not deploy Sync Worker. **Do not strip POR or Report Builder controls or icons.** |
 
 When an agent finishes its turn of work, it **must** update this table to name who has the ball next. Tim can ask “who has the ball?” anytime; the answer is this row.
@@ -72,6 +72,8 @@ left-edge fixes. `cursor/contour-findability-8aaa` is superseded by the `-0473` 
 Dec 2 (after the merge): zoomed pan now covers every slide (`js/report-builder.js`, shell v538). `tests/report-zoomed-drag-all-slides.mjs` is written and has **not been run**: the sandbox refused to start the local test server. Run it before relying on the change.
 
 Dec 2: Photo folders rebuilt (clean grid, full-size viewer with arrows, **Put on report** tick fetches the full-size photo from the Cabinet and the photo lands on the report as the next numbered "Photo N", no Quick Capture wording). Shell v540 (adds a ✕ on each Pictures photo to take it off the report). **Not run in a browser**; `tests/qc-cabinet-media.mjs` was edited to the new UI and has not run either.
+
+Dec 7: several Floor Surveys per Customer File (⋯ → New survey, date chips; shell v546). Run in real Chromium with `node tests/floor-surveys-ui.mjs` (files served to the page from disk, no server) and `node tests/floor-surveys.mjs`. **Worker source changed** (`index.js`, `explore.js`) and is **not deployed**: only needed to list/purge a parked survey's recovery PDF.
 
 Still failing on integration before this work: `report-floor-chrome-move`, `report-floor-flex-compose`,
 `report-builder-pictures` (timeout). No test yet fails a shell change without a `CACHE_NAME` bump.

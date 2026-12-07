@@ -864,13 +864,19 @@
   }
 
   function recoveryPdfIdsFromFloor(floor) {
-    const layers = floor && floor.byCanvasId && typeof floor.byCanvasId === 'object' ? floor.byCanvasId : {};
+    // Every survey on the file: the working one and the ones kept beside it.
+    const maps = [floor && floor.byCanvasId && typeof floor.byCanvasId === 'object' ? floor.byCanvasId : {}];
+    (floor && Array.isArray(floor.otherSurveys) ? floor.otherSurveys : []).forEach(function (s) {
+      if (s && s.byCanvasId && typeof s.byCanvasId === 'object') maps.push(s.byCanvasId);
+    });
     const ids = [];
+    maps.forEach(function (layers) {
     Object.keys(layers).forEach(function (key) {
       const id = layers[key] && layers[key].recoveryPdfMediaId;
       if (typeof id !== 'string' || id.indexOf('fsrec_') !== 0) return;
       if (id.indexOf('/') !== -1 || id.indexOf('\\') !== -1 || id.indexOf('..') !== -1) return;
       ids.push(id);
+    });
     });
     return Array.from(new Set(ids));
   }
@@ -3267,7 +3273,7 @@
           exploreTakeFloorLayer(refs, notes, map[canvasId], canvasId, canvasNames);
         });
       }
-      ['epochs', 'sessions', 'surveys'].forEach(function (group) {
+      ['epochs', 'sessions', 'surveys', 'otherSurveys'].forEach(function (group) {
         const list = floor[group];
         if (!Array.isArray(list)) return;
         list.forEach(function (entry) {

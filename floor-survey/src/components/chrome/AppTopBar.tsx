@@ -20,6 +20,8 @@ type Props = {
   surveyDate?: string;
   /** When given, ⋯ offers "Survey date" at any time and flags it while it is empty. */
   onSetSurveyDate?: (isoDate: string) => void | Promise<void>;
+  /** When given, ⋯ offers "New survey": another dated survey on this plan, setup kept, readings clear. */
+  onStartSurvey?: (isoDate: string) => void | Promise<void>;
   undoEnabled?: boolean;
   redoEnabled?: boolean;
   onSave?: () => void | Promise<void>;
@@ -52,7 +54,7 @@ export function AppTopBar({
   onOpenDiagnosticPoints,
   surveyDate = "",
   onSetSurveyDate,
-
+  onStartSurvey,
   undoEnabled = true,
   redoEnabled = true,
   onSave,
@@ -230,6 +232,14 @@ export function AppTopBar({
                   }}
                 />
               )}
+              {onStartSurvey && (
+                <NewSurveyMenuItem
+                  onStart={(iso) => {
+                    setMenuOpen(false);
+                    void onStartSurvey(iso);
+                  }}
+                />
+              )}
               <MenuItem
                 label="Review"
                 onClick={() => {
@@ -386,6 +396,64 @@ function SurveyDateMenuItem({
           >
             Today
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * ⋯ → New survey, right under Survey date (Tim, Dec 7, 2026). It asks for the
+ * date of the new survey and starts it: same plan, boundary, exclusions and
+ * base points, no readings. The survey being worked on is kept whole and shows
+ * up as a date chip beside the others.
+ */
+function NewSurveyMenuItem({ onStart }: { onStart: (isoDate: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState("");
+  return (
+    <div role="none" data-fs-new-survey-menu>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        className="w-full text-left px-3 py-1.5 hover:bg-accent"
+      >
+        New survey
+      </button>
+      {open && (
+        <div className="px-3 pb-2">
+          <p className="mb-1.5 text-xs text-muted-foreground">
+            Date of the new survey. This plan, boundary and exclusions carry over; the readings start clear.
+          </p>
+          <div className="flex items-center gap-2">
+            <input
+              id="fs-new-survey-date"
+              type="date"
+              aria-label="Date of the new survey"
+              className="h-8 min-w-[9.5rem] rounded border bg-background px-1 text-xs"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+            <button
+              type="button"
+              className="h-8 rounded border px-2 text-xs font-semibold hover:bg-accent"
+              onClick={() => setDate(todayIso())}
+            >
+              Today
+            </button>
+            <button
+              type="button"
+              disabled={!isRealSurveyDate(date)}
+              className="h-8 rounded border border-primary bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-40"
+              onClick={() => {
+                if (isRealSurveyDate(date)) onStart(date);
+              }}
+            >
+              Start
+            </button>
+          </div>
         </div>
       )}
     </div>

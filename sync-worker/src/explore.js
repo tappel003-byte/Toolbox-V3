@@ -323,7 +323,7 @@ function mediaRefsFromFloor(payload, notes, canvasNames) {
       takeFloorLayer(refs, notes, map[canvasId], canvasId, canvasNames);
     });
   }
-  ['epochs', 'sessions', 'surveys'].forEach(function (group) {
+  ['epochs', 'sessions', 'surveys', 'otherSurveys'].forEach(function (group) {
     const list = payload[group];
     if (!Array.isArray(list)) return;
     list.forEach(function (entry) {

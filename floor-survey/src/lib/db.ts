@@ -37,6 +37,11 @@ declare global {
       ): { canvas: any; retired: string | null } | null;
       clearContourLayer(record: any, canvasId: string): { canvas: any; retired: string | null } | null;
     };
+    ToolboxFloorSurveys?: {
+      listSurveys(record: any): Array<{ surveyId: string; date: string; working: boolean; readings: number }>;
+      startSurvey(record: any, date: string): string;
+      switchSurvey(record: any, surveyId: string): string;
+    };
     ToolboxPlanImage?: {
       newPlanId(): string;
     };
@@ -262,6 +267,34 @@ export async function saveProject(p: ProjectMeta) {
 export async function markProjectExported(id: string) {
   const record = await loadRecord(id);
   (record.floorSurvey as FloorSurveyRoot).lastExportedAt = Date.now();
+  await saveRecord(record);
+}
+
+// ---- Several surveys on one Customer File ----
+
+export type SurveyChip = { surveyId: string; date: string; working: boolean; readings: number };
+
+/** Every survey on this file, oldest first. One entry when there is only the working survey. */
+export async function listSurveys(projectId: string): Promise<SurveyChip[]> {
+  const record = await loadRecord(projectId);
+  return window.ToolboxFloorSurveys ? window.ToolboxFloorSurveys.listSurveys(record) : [];
+}
+
+/** Start another survey, dated, on the same plan. The working survey is kept whole. */
+export async function startSurvey(projectId: string, isoDate: string) {
+  const api = window.ToolboxFloorSurveys;
+  if (!api) throw new Error("Several surveys are not available in this build.");
+  const record = await loadRecord(projectId);
+  api.startSurvey(record, isoDate);
+  await saveRecord(record);
+}
+
+/** Make another survey the working one. */
+export async function switchSurvey(projectId: string, surveyId: string) {
+  const api = window.ToolboxFloorSurveys;
+  if (!api) throw new Error("Several surveys are not available in this build.");
+  const record = await loadRecord(projectId);
+  api.switchSurvey(record, surveyId);
   await saveRecord(record);
 }
 

@@ -83,6 +83,8 @@ check('the report has more than one kind of slide', thumbs.length >= 2, String(t
 for (let i = 0; i < Math.min(thumbs.length, 3); i++) {
   await page.evaluate((n) => document.querySelectorAll('.rb-thumb')[n].click(), i);
   await wait(1500);
+  // Each slide starts at Fit, whatever the last one did.
+  if ((await scrollPos()).zoomed) { await page.click('#rb-zoom-level'); await wait(500); }
   const label = `slide ${i + 1} (${thumbs[i].slice(0, 20)})`;
 
   // At Fit, a drag on empty page does not scroll anything.
@@ -96,8 +98,13 @@ for (let i = 0; i < Math.min(thumbs.length, 3); i++) {
 
   await zoomIn();
   const spot = await emptySpot();
-  check(`${label}: there is empty page to grab`, !!spot);
-  if (!spot) continue;
+  if (!spot) {
+    // A sheet that is all text (Discussion) has nowhere empty to start from: typed text keeps the pointer.
+    console.log(`SKIP  ${label}: no empty page to start a drag from`);
+    await page.click('#rb-zoom-level');
+    await wait(500);
+    continue;
+  }
   const b = await scrollPos();
   check(`${label}: stage is zoomed`, b.zoomed, JSON.stringify(b));
   await drag(spot, -120, -80);

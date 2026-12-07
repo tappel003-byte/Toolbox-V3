@@ -8,6 +8,10 @@ import {
   getProject,
   listFloors,
   listPoints,
+  listSurveys,
+  startSurvey,
+  switchSurvey,
+  type SurveyChip,
   persistFloorSurveyRecoveryPdf,
   savePoint,
   saveFloor,
@@ -24,6 +28,7 @@ import { ReviewTab } from "@/components/tabs/ReviewTab";
 import { TopoTab } from "@/components/tabs/TopoTab";
 import { AppTopBar, isRealSurveyDate } from "@/components/chrome/AppTopBar";
 import { SurveyDateBar } from "@/components/chrome/SurveyDateBar";
+import { SurveyChips } from "@/components/chrome/SurveyChips";
 import { CloseoutSheet, type CloseoutArea } from "@/components/chrome/CloseoutSheet";
 import { ModeToggle } from "@/components/chrome/ModeToggle";
 import { DataPointsPanel } from "@/components/DataPointsPanel";
@@ -81,6 +86,11 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
   ]);
   const [loading, setLoading] = useState(true);
   const [missing, setMissing] = useState(false);
+  // Several surveys on one file: the working one lives where it always has, the
+  // others are kept beside it. A new survey or a switch bumps this so the
+  // working survey is read again from the file.
+  const [surveyEpoch, setSurveyEpoch] = useState(0);
+  const [surveys, setSurveys] = useState<SurveyChip[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [topoExcludedIds, setTopoExcludedIds] = useState<Set<string>>(new Set());
   const [topoAreaId, setTopoAreaId] = useState<string | null>(null);
@@ -196,7 +206,11 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
           return nf;
         });
         setFloors(migrated);
-        if (migrated[0]) setActiveFloorId(migrated[0].id);
+        // Keep the level being looked at when another survey is swapped in.
+        setActiveFloorId((prev) =>
+          prev && migrated.some((f) => f.id === prev) ? prev : (migrated[0]?.id ?? null),
+        );
+        void listSurveys(id).then(setSurveys).catch(() => {});
         // CF supplies the plan. Equivalent proven point after Plan step:
         // Setup → Topo boundary, ready to draw. If a closed boundary already
         // exists (returning to an in-progress survey), open Field like proven.
@@ -214,7 +228,7 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
       }
     })();
     return () => setHostCustomerFileId(null);
-  }, [id]);
+  }, [id, surveyEpoch]);
 
   const activeFloor = useMemo(
     () => floors.find((f) => f.id === activeFloorId) ?? null,
@@ -231,7 +245,7 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
       history.seed({ points: pts });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeFloor?.id]);
+  }, [activeFloor?.id, surveyEpoch]);
 
   const applySnapshot = useCallback(
     async (snap: FloorSnapshot) => {
@@ -511,8 +525,46 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
       await saveProject(next);
       setProject(next);
       showSaveStatus("Survey date saved", "ok");
+      void listSurveys(id).then(setSurveys).catch(() => {});
     },
-    [project, showSaveStatus],
+    [project, showSaveStatus, id],
+  );
+
+  /** Another survey, dated, on this plan. The one being worked on is kept whole. */
+  const handleStartSurvey = useCallback(
+    async (isoDate: string) => {
+      if (saveLock.current || doneLock.current) {
+        showSaveStatus("Finish saving first", "err");
+        return;
+      }
+      try {
+        await startSurvey(id, isoDate);
+        setSurveyEpoch((n) => n + 1);
+        showSaveStatus("New survey started", "ok");
+      } catch (err) {
+        console.error(err);
+        showSaveStatus(err instanceof Error ? err.message : "Could not start a new survey", "err");
+      }
+    },
+    [id, showSaveStatus],
+  );
+
+  /** Work on another survey on this file. */
+  const handleSwitchSurvey = useCallback(
+    async (surveyId: string) => {
+      if (saveLock.current || doneLock.current) {
+        showSaveStatus("Finish saving first", "err");
+        return;
+      }
+      try {
+        await switchSurvey(id, surveyId);
+        setSurveyEpoch((n) => n + 1);
+      } catch (err) {
+        console.error(err);
+        showSaveStatus(err instanceof Error ? err.message : "Could not switch survey", "err");
+      }
+    },
+    [id, showSaveStatus],
   );
 
   const handleAddCustomSurface = useCallback(async (name: string) => {
@@ -567,6 +619,7 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
         onOpenReview={() => setMode("review")}
         surveyDate={project.inspectionDate || ""}
         onSetSurveyDate={handleSetSurveyDate}
+        onStartSurvey={handleStartSurvey}
         onOpenTransitions={() => setTransitionsSheetOpen(true)}
         onOpenDiagnosticPoints={
           mode === "topo" ? () => setTopoDiagOpen(true) : undefined
@@ -592,6 +645,9 @@ export function HostWorkspace({ customerFileId, onBack, onReturnToReport }: Host
         onSaveAll={handleCloseoutSaveAll}
         onFinish={handleCloseoutFinish}
       />
+
+      {/* The surveys on this file, once there are two or more: tap a date to work on that survey. */}
+      <SurveyChips surveys={surveys} onPick={(sid) => void handleSwitchSurvey(sid)} disabled={saving || doneBusy} />
 
       {/* Survey date still empty once the first point is down: one slim line, until it is set. */}
       {!project.inspectionDate && points.length > 0 && (

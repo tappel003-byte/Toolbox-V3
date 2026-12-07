@@ -921,6 +921,20 @@ Tim, on an unfinished report: "if I don't finish a report and I close it and ope
 
 ---
 
+## Floor Survey: several surveys on one Customer File (DECIDED Tim, Dec 7, 2026)
+
+Tim, on monitoring a building over time (Chalmers Ford: a paper survey from Feb 2025, another in Sept 2026): "I need to be able to track multiple floor level surveys over time... it doesn't need to be a form, it just needs to be an option." A named change to the integrated capture app under the Oct 4 rule; the diff is `floor-survey/src/components/chrome/AppTopBar.tsx`, `SurveyChips.tsx`, `floor-survey/src/host/HostWorkspace.tsx` and `floor-survey/src/lib/db.ts` (the built bundle is rebuilt).
+
+- **⋯ → New survey**, right under Survey date. It asks for the date of the new survey and starts it: the same plan, boundary, areas, exclusions, scale and base points, with no readings. Readings, transitions, room notes, High/Low pin offsets and the recovery-PDF pointer belong to the survey that was measured and do not carry over. The survey being worked on is kept whole. Two surveys on one date are refused.
+- **Date chips.** Once a file has two or more surveys, their dates show as chips on a thin strip under the top bar (so it fits a phone, and scrolls sideways when there are many). The filled one is the survey on screen; tapping another makes it the one being worked on. Nothing is drawn for a file with one survey. There is no second way to switch: the menu is not a list of surveys.
+- **How it is stored.** The survey being worked on stays exactly where it always was (`floorSurvey.byCanvasId`, `inspectionDate`), so Floor Survey, the report, sync and Explorer see no change. The others are kept whole beside it in `floorSurvey.otherSurveys`; switching swaps one into the working place and parks the other in the slot it came from. Nothing is merged or recomputed. A reading is about 150 bytes, so a survey of a few hundred readings is tens of kilobytes. The logic is `js/floor-surveys.js`.
+- **Reports are unchanged.** A report draws the survey being worked on. Parked surveys are not named `epochs` / `surveys`, so Report Builder does not add sheets for them on its own.
+- **Media.** A parked survey keeps its recovery PDF: sync, Check In verification, local cleanup and Explorer now count every survey's recovery PDFs (`js/sync.js`, `js/db.js`, `sync-worker/src/index.js`, `sync-worker/src/explore.js`). The Worker half needs a deploy to list and purge a parked survey's PDF; nothing else depends on it.
+- **Not built (later, in this order):** comparing two surveys from the real readings in Diagnostics → Epoch; side-by-side figures for each survey on the report.
+- Tests: `tests/floor-surveys.mjs` (20, pure logic, including 200 random starts and switches losing no reading) and `tests/floor-surveys-ui.mjs` (12, real Chromium: the ⋯ item, a new survey, the chips, switching, phone width).
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.

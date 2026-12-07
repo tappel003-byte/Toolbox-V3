@@ -231,13 +231,19 @@ function diagnosticsFigureIds(record) {
 
 function recoveryPdfIds(record) {
   const floor = record && record.floorSurvey ? record.floorSurvey : {};
-  const layers = floor.byCanvasId && typeof floor.byCanvasId === 'object' ? floor.byCanvasId : {};
+  // Every survey on the file: the working one and the ones kept beside it.
+  const maps = [floor.byCanvasId && typeof floor.byCanvasId === 'object' ? floor.byCanvasId : {}];
+  (Array.isArray(floor.otherSurveys) ? floor.otherSurveys : []).forEach((s) => {
+    if (s && s.byCanvasId && typeof s.byCanvasId === 'object') maps.push(s.byCanvasId);
+  });
   const ids = [];
-  Object.keys(layers).forEach((key) => {
-    const id = layers[key] && layers[key].recoveryPdfMediaId;
-    if (typeof id !== 'string' || id.indexOf('fsrec_') !== 0) return;
-    if (id.indexOf('/') !== -1 || id.indexOf('\\') !== -1 || id.indexOf('..') !== -1) return;
-    ids.push(id);
+  maps.forEach((layers) => {
+    Object.keys(layers).forEach((key) => {
+      const id = layers[key] && layers[key].recoveryPdfMediaId;
+      if (typeof id !== 'string' || id.indexOf('fsrec_') !== 0) return;
+      if (id.indexOf('/') !== -1 || id.indexOf('\\') !== -1 || id.indexOf('..') !== -1) return;
+      ids.push(id);
+    });
   });
   return ids;
 }
