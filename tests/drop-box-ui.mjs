@@ -160,6 +160,8 @@ await wait(1500);
 check('Report Builder has a "Share files" button', !!(await page.$('#rb-share-files')));
 await page.click('#rb-share-files');
 await page.waitForSelector('[data-drop-box]', { timeout: 8000 });
+// The dialog is put up first and its form is painted once the photographs and plans are read.
+await page.waitForFunction(() => /14 days/.test((document.querySelector('[data-drop-box]') || {}).innerText || '') && !!document.querySelector('[data-db-photos]'), { timeout: 8000 });
 check('Clicking it opens the Sandia Geo Drop Box dialog', await page.evaluate(() => /Sandia Geo Drop Box/.test(document.querySelector('[data-drop-box]').innerText)));
 check('The dialog says it works for 14 days and the originals stay put', await page.evaluate(() => /14 days/.test(document.querySelector('[data-drop-box]').innerText) && /originals stay in the Customer File/.test(document.querySelector('[data-drop-box]').innerText)));
 check('With no photographs in the report, the photo choice is off and says why', await page.evaluate(() => {
@@ -273,6 +275,7 @@ await wait(800);
 check('The Customer File page has a Share files button', !!(await page.$('#home-share-files')));
 await page.click('#home-share-files');
 await page.waitForSelector('[data-drop-box]', { timeout: 8000 });
+await page.waitForSelector('[data-db-photos]', { timeout: 8000 });
 const fileCtx = await page.evaluate(() => {
   const photos = document.querySelector('[data-db-photos]'); const plans = document.querySelector('[data-db-plans]');
   return { photosOff: photos.disabled && !photos.checked, photosText: photos.closest('label').innerText,

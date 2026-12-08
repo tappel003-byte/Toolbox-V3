@@ -111,6 +111,35 @@
   }
 
   /**
+   * A report's Floor sheets that say nothing about which survey they draw (blank,
+   * "current", or the file's own id) mean "the survey being worked on". That is
+   * about to stop being this one, so they are pinned to it by name: a report
+   * written about the September survey keeps drawing September, and a new survey
+   * does not quietly change what was already written.
+   */
+  function pinReportSheets(record, surveyId) {
+    var doc = record && (record.reportBuilder || record.report);
+    var fs = record && record.floorSurvey;
+    if (!doc || !Array.isArray(doc.pages) || !fs || !surveyId) return false;
+    var changed = false;
+    function pin(target) {
+      if (!target || typeof target !== 'object') return;
+      var ep = target.epochId;
+      if (ep == null || ep === '' || ep === 'current' || (fs.id != null && String(ep) === String(fs.id))) {
+        target.epochId = surveyId;
+        changed = true;
+      }
+    }
+    doc.pages.forEach(function (page) {
+      if (!page || page.type !== 'floor' || !page.meta || page.meta.reserved) return;
+      pin(page.meta);
+      if (Array.isArray(page.meta.views)) page.meta.views.forEach(pin);
+    });
+    if (changed) doc.updatedAt = new Date().toISOString();
+    return changed;
+  }
+
+  /**
    * Start another survey: park the working one whole and begin a fresh one,
    * dated, on the same plan. Returns the new survey's id, or throws a plain
    * message.
@@ -123,8 +152,10 @@
     if (already) throw new Error('There is already a survey on that date.');
     var now = Date.now();
     var layers = fs.byCanvasId && typeof fs.byCanvasId === 'object' ? fs.byCanvasId : {};
+    var parkedId = workingId(fs);
     var parked = {
-      surveyId: workingId(fs),
+      id: parkedId,
+      surveyId: parkedId,
       inspectionDate: typeof fs.inspectionDate === 'string' ? fs.inspectionDate : '',
       surveyNotes: typeof fs.surveyNotes === 'string' ? fs.surveyNotes : '',
       byCanvasId: layers,
@@ -135,6 +166,7 @@
       var layer = layers[canvasId];
       if (layer && typeof layer === 'object') fresh[canvasId] = freshLayer(layer, now);
     });
+    pinReportSheets(record, parkedId);
     others(fs).push(parked);
     fs.byCanvasId = fresh;
     fs.surveyId = newSurveyId();
@@ -157,13 +189,16 @@
     list.forEach(function (s, i) { if (s && s.surveyId === surveyId) at = i; });
     if (at < 0) throw new Error('That survey is not on this Customer File.');
     var target = list[at];
+    var outId = workingId(fs);
     var out = {
-      surveyId: workingId(fs),
+      id: outId,
+      surveyId: outId,
       inspectionDate: typeof fs.inspectionDate === 'string' ? fs.inspectionDate : '',
       surveyNotes: typeof fs.surveyNotes === 'string' ? fs.surveyNotes : '',
       byCanvasId: fs.byCanvasId && typeof fs.byCanvasId === 'object' ? fs.byCanvasId : {},
       parkedAt: new Date().toISOString(),
     };
+    pinReportSheets(record, outId);
     list[at] = out;
     fs.byCanvasId = target.byCanvasId && typeof target.byCanvasId === 'object' ? target.byCanvasId : {};
     fs.surveyId = target.surveyId;
@@ -190,7 +225,82 @@
     return out;
   }
 
+  // ---- Reading another survey: the report and its drawings ----
+
+  function isWorkingEpoch(fs, epochId) {
+    var ep = epochId == null ? '' : String(epochId);
+    if (!ep || ep === 'current') return true;
+    if (fs.id != null && String(fs.id) === ep) return true;
+    if (fs.surveyId != null && String(fs.surveyId) === ep) return true;
+    return false;
+  }
+
+  function parkedFor(fs, epochId) {
+    var ep = epochId == null ? '' : String(epochId);
+    var list = Array.isArray(fs.otherSurveys) ? fs.otherSurveys : [];
+    for (var i = 0; i < list.length; i += 1) {
+      var s = list[i];
+      if (s && (s.surveyId === ep || s.id === ep)) return s;
+    }
+    return null;
+  }
+
+  /**
+   * The levels of one survey, by the id a report page carries (`epochId`):
+   * blank, "current", the file's own id or the working survey's id mean the
+   * survey being worked on; another survey's id means that one. null when the
+   * id names nothing on the file.
+   */
+  function layersForEpoch(floorSurvey, epochId) {
+    if (!floorSurvey || typeof floorSurvey !== 'object') return null;
+    if (isWorkingEpoch(floorSurvey, epochId)) return floorSurvey.byCanvasId || null;
+    var parked = parkedFor(floorSurvey, epochId);
+    return parked && parked.byCanvasId ? parked.byCanvasId : null;
+  }
+
+  function layerForEpoch(floorSurvey, epochId, canvasId) {
+    var layers = layersForEpoch(floorSurvey, epochId);
+    return layers && canvasId ? (layers[canvasId] || null) : null;
+  }
+
+  /** The date of a parked survey; null for the working survey (the caller reads its own). */
+  function parkedSurveyDate(floorSurvey, epochId) {
+    if (!floorSurvey || isWorkingEpoch(floorSurvey, epochId)) return null;
+    var parked = parkedFor(floorSurvey, epochId);
+    return parked ? (typeof parked.inspectionDate === 'string' ? parked.inspectionDate : '') : null;
+  }
+
+  /**
+   * The file as if one survey were the working one, for assembling that
+   * survey's report sheets. A copy of the parts that differ; nothing is changed.
+   */
+  function epochRecord(record, surveyId, explicit) {
+    var fs = record && record.floorSurvey;
+    if (fs && isWorkingEpoch(fs, surveyId)) {
+      // The working survey, with its own id as the survey's id so sheets made from it name it.
+      if (!explicit || !fs.surveyId) return record;
+      return Object.assign({}, record, { floorSurvey: Object.assign({}, fs, { id: fs.surveyId, otherSurveys: undefined }) });
+    }
+    if (!fs) return record;
+    var parked = parkedFor(fs, surveyId);
+    if (!parked) return null;
+    var view = Object.assign({}, fs, {
+      id: parked.surveyId || parked.id,
+      surveyId: parked.surveyId || parked.id,
+      inspectionDate: typeof parked.inspectionDate === 'string' ? parked.inspectionDate : '',
+      byCanvasId: parked.byCanvasId || {},
+    });
+    delete view.otherSurveys;
+    return Object.assign({}, record, { floorSurvey: view });
+  }
+
   var api = {
+    layersForEpoch: layersForEpoch,
+    layerForEpoch: layerForEpoch,
+    parkedSurveyDate: parkedSurveyDate,
+    epochRecord: epochRecord,
+    pinReportSheets: pinReportSheets,
+    isWorkingEpoch: isWorkingEpoch,
     listSurveys: listSurveys,
     startSurvey: startSurvey,
     switchSurvey: switchSurvey,

@@ -43,6 +43,8 @@ export type MountOptions = {
    *  camera and settings, and the way back out. */
   canvasId?: string;
   areaId?: string | null;
+  /** report-topo: which survey on the file the slide draws; blank is the working one. */
+  epochId?: string | null;
   camera?: PlanCamera | null;
   settings?: Partial<RenderSettings> | null;
   /** Report rail only: which Topo control group is showing. */
@@ -114,6 +116,7 @@ export function mount(el: HTMLElement, options: MountOptions) {
           customerFileId={current.customerFileId}
           canvasId={current.canvasId || ""}
           areaId={current.areaId ?? null}
+          epochId={current.epochId ?? null}
           camera={current.camera ?? null}
           settings={current.settings ?? null}
           railGroup={current.railGroup}

@@ -112,6 +112,47 @@ for (let i = 0; i < 200; i += 1) {
 check('after 200 random starts and switches every original reading is still on the file', intact);
 check('there is still exactly one working survey', S.listSurveys(r).filter((s) => s.working).length === 1);
 
+// Reading a survey by the id a report page carries.
+r = record();
+const septWorking = (() => { S.listSurveys(r); return r.floorSurvey; })();
+S.startSurvey(r, '2027-03-01'); // Sept is parked, March is working
+const fsr = r.floorSurvey;
+const septId2 = fsr.otherSurveys[0].surveyId;
+check('a parked survey is read by its id', S.layerForEpoch(fsr, septId2, 'cv1').points.length === 4);
+check('blank, current and the file id mean the working survey',
+  S.layerForEpoch(fsr, '', 'cv1').points.length === 1 && S.layerForEpoch(fsr, 'current', 'cv1').points.length === 1 &&
+  S.layerForEpoch(fsr, fsr.id, 'cv1').points.length === 1 && S.layerForEpoch(fsr, fsr.surveyId, 'cv1').points.length === 1);
+check('an id that names nothing reads nothing', S.layerForEpoch(fsr, 'nope', 'cv1') === null);
+check('the date of a parked survey is its own; the working survey answers null', S.parkedSurveyDate(fsr, septId2) === '2026-09-11' && S.parkedSurveyDate(fsr, '') === null);
+const pseudo = S.epochRecord(r, septId2);
+check('a survey can be viewed as the working one without changing the file',
+  pseudo.floorSurvey.byCanvasId.cv1.points.length === 4 && pseudo.floorSurvey.inspectionDate === '2026-09-11' &&
+  !pseudo.floorSurvey.otherSurveys && fsr.otherSurveys.length === 1 && fsr.inspectionDate === '2027-03-01');
+// A page that named a survey keeps finding it after that survey is swapped in and out.
+const marchId = fsr.surveyId;
+S.switchSurvey(r, septId2);
+check('a page naming the survey that was working still finds it once it is parked',
+  S.layerForEpoch(r.floorSurvey, marchId, 'cv1').points.length === 1 && S.layerForEpoch(r.floorSurvey, septId2, 'cv1').points.length === 4);
+
+// A report's Floor sheets that say nothing about their survey are pinned to the survey that is leaving.
+r = record();
+r.reportBuilder = { updatedAt: '2026-01-01T00:00:00.000Z', pages: [
+  { id: 'floor-a', type: 'floor', meta: { canvasId: 'cv1', epochId: 'floorSurvey-1', views: [{ id: 'v0', epochId: 'floorSurvey-1' }, { id: 'v1' }] } },
+  { id: 'floor-b', type: 'floor', meta: { canvasId: 'cv2' } },
+  { id: 'floor-c', type: 'floor', meta: { canvasId: 'cv1', epochId: 'survey-elsewhere' } },
+  { id: 'floor-res', type: 'floor', meta: { reserved: true } },
+  { id: 'cover', type: 'cover', meta: {} },
+] };
+const parkedPin = S.startSurvey(r, '2027-03-01') && r.floorSurvey.otherSurveys[0].surveyId;
+const pg = (id) => r.reportBuilder.pages.find((p) => p.id === id);
+check('starting a survey pins the sheets that named no survey to the one being parked',
+  pg('floor-a').meta.epochId === parkedPin && pg('floor-a').meta.views[0].epochId === parkedPin && pg('floor-a').meta.views[1].epochId === parkedPin && pg('floor-b').meta.epochId === parkedPin);
+check('a sheet that already names another survey is left alone', pg('floor-c').meta.epochId === 'survey-elsewhere');
+check('the reserved placeholder and other pages are untouched', pg('floor-res').meta.epochId === undefined && pg('cover').meta.epochId === undefined);
+check('the report is marked changed so it syncs', r.reportBuilder.updatedAt !== '2026-01-01T00:00:00.000Z');
+check('the sheets keep drawing the survey they were written about, whichever is working',
+  S.layerForEpoch(r.floorSurvey, pg('floor-a').meta.epochId, 'cv1').points.length === 4);
+
 const failed = results.filter((ok) => !ok).length;
 console.log(`\n${results.length - failed}/${results.length} passed`);
 if (failed) process.exit(1);

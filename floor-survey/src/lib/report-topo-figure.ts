@@ -660,6 +660,10 @@ function layerToFloorForReport(
 function findLayer(record: any, epochId: string, canvasId: string): any | null {
   const floor = record?.floorSurvey;
   if (!floor) return null;
+  // A survey kept beside the working one is found by its own id, and the working
+  // survey by blank / current / its ids, whichever survey is the working one now.
+  const kept = (window as any).ToolboxFloorSurveys?.layerForEpoch?.(floor, epochId, canvasId);
+  if (kept) return kept;
   if ((floor.id || "current") === epochId && floor.byCanvasId) {
     return floor.byCanvasId[canvasId] || null;
   }

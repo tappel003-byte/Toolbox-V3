@@ -41,6 +41,7 @@ declare global {
       listSurveys(record: any): Array<{ surveyId: string; date: string; working: boolean; readings: number }>;
       startSurvey(record: any, date: string): string;
       switchSurvey(record: any, surveyId: string): string;
+      isWorkingEpoch(floorSurvey: any, epochId: string | null | undefined): boolean;
     };
     ToolboxPlanImage?: {
       newPlanId(): string;
@@ -140,9 +141,28 @@ function displayAddress(record: any) {
   return (record.propertyAddress || "").trim();
 }
 
-function ensureLayer(record: any, canvasId: string): FloorLayer {
-  window.ToolboxPlanSetup.ensureFloorSurveyCanvasRef(record, canvasId);
-  const fs = record.floorSurvey as FloorSurveyRoot;
+/**
+ * The survey a read or write is aimed at. Undefined / blank / the working
+ * survey's id is the survey being worked on, exactly as before. Another
+ * survey's id is that survey, kept beside the working one. An id that names
+ * nothing gives null, so a slide never silently draws the wrong survey.
+ */
+function surveyMap(record: any, epochId?: string | null): Record<string, FloorLayer> | null {
+  const fs = record.floorSurvey as FloorSurveyRoot & { otherSurveys?: any[] };
+  const api = window.ToolboxFloorSurveys;
+  if (!epochId || !api || api.isWorkingEpoch(fs, epochId)) return fs.byCanvasId;
+  const hit = (fs.otherSurveys || []).find((s: any) => s && (s.surveyId === epochId || s.id === epochId));
+  if (!hit) return null;
+  if (!hit.byCanvasId || typeof hit.byCanvasId !== "object") hit.byCanvasId = {};
+  return hit.byCanvasId;
+}
+
+function ensureLayer(record: any, canvasId: string, epochId?: string | null): FloorLayer {
+  const working = !epochId || !window.ToolboxFloorSurveys || window.ToolboxFloorSurveys.isWorkingEpoch(record.floorSurvey, epochId);
+  if (working) window.ToolboxPlanSetup.ensureFloorSurveyCanvasRef(record, canvasId);
+  // A survey that is not on the file reads as an empty level and is never attached.
+  const map = surveyMap(record, epochId) ?? {};
+  const fs = { byCanvasId: map } as unknown as FloorSurveyRoot;
   let layer = fs.byCanvasId[canvasId];
   if (!layer || typeof layer !== "object") {
     const now = Date.now();
@@ -300,14 +320,14 @@ export async function switchSurvey(projectId: string, surveyId: string) {
 
 // ---- Floors (CF canvases) ----
 
-export async function listFloors(projectId: string): Promise<Floor[]> {
+export async function listFloors(projectId: string, epochId?: string | null): Promise<Floor[]> {
   const record = await loadRecord(projectId);
   const canvases = record.planSetup?.canvases || [];
   const floors: Floor[] = [];
   for (let i = 0; i < canvases.length; i++) {
     const canvas = canvases[i];
     if (!canvas?.id) continue;
-    const layer = ensureLayer(record, canvas.id);
+    const layer = ensureLayer(record, canvas.id, epochId);
     let planDataUrl: string | undefined;
     if (canvas.plan?.id) {
       planDataUrl = (await window.ToolboxDB.getMedia(canvas.plan.id)) || undefined;
@@ -370,14 +390,16 @@ export async function resetFloorPresentation(
   return layerToFloor(record, canvas, layer, floor.planDataUrl, floor.order ?? 0);
 }
 
-export async function saveFloor(f: Floor) {
+export async function saveFloor(f: Floor, epochId?: string | null) {
   const record = await loadRecord(f.projectId || requireCfId());
   if (!window.ToolboxPlanSetup.canvasById(record, f.id)) {
     // Do not create CF canvases from Floor Survey.
     console.warn("Floor Survey: refusing to save unknown canvas", f.id);
     return;
   }
-  const layer = ensureLayer(record, f.id);
+  // A survey that is not on the file has nowhere to be saved to.
+  if (epochId && surveyMap(record, epochId) === null) return;
+  const layer = ensureLayer(record, f.id, epochId);
   persistFloorFields(layer, f);
   await saveRecord(record);
 }
@@ -389,10 +411,10 @@ export async function deleteFloor(_id: string) {
 
 // ---- Points ----
 
-export async function listPoints(floorId: string): Promise<SurveyPoint[]> {
+export async function listPoints(floorId: string, epochId?: string | null): Promise<SurveyPoint[]> {
   const cfId = requireCfId();
   const record = await loadRecord(cfId);
-  const layer = ensureLayer(record, floorId);
+  const layer = ensureLayer(record, floorId, epochId);
   return (layer.points || []).slice().sort((a, b) => a.index - b.index);
 }
 

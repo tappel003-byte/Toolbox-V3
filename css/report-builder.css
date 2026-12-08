@@ -4645,3 +4645,50 @@ body.is-presenting { overflow: hidden; }
 .rb-floor-overview__rail:focus-visible { opacity: 1; }
 .rb-sheet--thumb .rb-floor-overview__rail { display: none; }
 @media print { .rb-floor-overview__rail, .rb-rail__siteview-back { display: none; } }
+
+
+/* The surveys on this file, as date chips (drawn only when there are two or more). */
+.rb-surveys {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-bottom: 1px solid rgba(7, 40, 61, 0.14);
+  background: #f4f1ea;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.rb-surveys[hidden] { display: none; }
+.rb-surveys__label {
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5b6b78;
+}
+.rb-surveys__chip {
+  flex: 0 0 auto;
+  appearance: none;
+  height: 28px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1.5px solid var(--navy, #07283d);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.rb-surveys__chip.is-in {
+  background: var(--navy, #07283d);
+  color: #fff;
+}
+.rb-surveys__chip.is-out {
+  background: #fff;
+  color: var(--navy, #07283d);
+}
+.rb-surveys__chip:hover,
+.rb-surveys__chip:focus-visible {
+  outline: 2px solid #c8a24a;
+  outline-offset: 1px;
+}

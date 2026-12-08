@@ -46,6 +46,8 @@ export type ReportTopoWorkspaceProps = {
   canvasId: string;
   /** null = Combined (every closed boundary). */
   areaId?: string | null;
+  /** Which survey on the file this slide draws; blank is the one being worked on. */
+  epochId?: string | null;
   /** The book's camera, if one has been locked. */
   camera?: PlanCamera | null;
   /** The book's render settings, if any have been set. */
@@ -90,6 +92,7 @@ export function ReportTopoWorkspace({
   customerFileId,
   canvasId,
   areaId = null,
+  epochId = null,
   camera = null,
   settings: settingsProp = null,
   railGroup,
@@ -136,12 +139,12 @@ export function ReportTopoWorkspace({
     setHostCustomerFileId(customerFileId);
     (async () => {
       setLoading(true);
-      const floors = await listFloors(customerFileId);
+      const floors = await listFloors(customerFileId, epochId);
       if (cancelled) return;
       const match = floors.find((f) => f.id === canvasId) || null;
       setFloor(match);
       if (match) {
-        const pts = await listPoints(match.id);
+        const pts = await listPoints(match.id, epochId);
         if (cancelled) return;
         setPoints(pts);
         onReady?.({
@@ -159,7 +162,7 @@ export function ReportTopoWorkspace({
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [customerFileId, canvasId]);
+  }, [customerFileId, canvasId, epochId]);
 
   // Settings handed down replace what is held here, so Lock on one slide is
   // what every other slide opens with.
@@ -198,7 +201,7 @@ export function ReportTopoWorkspace({
   // field app, because there is one placement per boundary, not two.
   const handleFloor = useCallback((next: Floor) => {
     setFloor(next);
-    void saveFloor(next);
+    void saveFloor(next, epochId);
   }, []);
 
   if (loading) {

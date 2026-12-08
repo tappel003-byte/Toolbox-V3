@@ -368,6 +368,37 @@
     };
   }
 
+  /**
+   * Several surveys on one file (Dec 2026). A sheet names the survey it draws by
+   * `epochId`; a blank one, or the file's own id, is the survey being worked on.
+   */
+  function surveysApi() { return window.ToolboxFloorSurveys || null; }
+
+  function prettySurveyDate(iso) {
+    if (typeof iso !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+    var d = new Date(iso + 'T12:00:00');
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+
+  /** The survey a sheet draws, as a date label; '' when the file has only one survey or no date. */
+  function surveyLabelFor(record, epochId) {
+    var api = surveysApi();
+    var fs = record && record.floorSurvey;
+    if (!api || !fs) return '';
+    var list = api.listSurveys(record);
+    if (list.length < 2) return '';
+    var ep = epochId == null ? '' : String(epochId);
+    var date = '';
+    if (api.isWorkingEpoch(fs, ep)) {
+      date = typeof fs.inspectionDate === 'string' ? fs.inspectionDate : '';
+    } else {
+      var parked = api.parkedSurveyDate(fs, ep);
+      date = typeof parked === 'string' ? parked : '';
+    }
+    return prettySurveyDate(date) || 'Date not set';
+  }
+
   function photoLabel(displayNumber, photo) {
     // Number(null) is 0 in JS — do not invent "Photo 00" for QC / missing nums.
     if (displayNumber == null || displayNumber === '') return 'Photo';
@@ -2631,10 +2662,10 @@
   var legendPainting = Object.create(null);
 
   /** What a painted scale depends on. A change to any of it is a new scale. */
-  function legendKey(canvasId, areaId, scope, statsIndex, settings) {
+  function legendKey(canvasId, areaId, scope, statsIndex, settings, epochId) {
     var view = settings || {};
     return [
-      canvasId || '', scope === 'all' ? '' : (areaId || ''), statsIndex,
+      canvasId || '', scope === 'all' ? '' : (areaId || ''), statsIndex, epochId || '',
       view.palette || '', view.reversePalette ? 'r' : '',
       view.firstContour, view.contourStep, view.contourCount,
       view.minClamp, view.maxClamp, view.decimalPlaces,
@@ -2647,7 +2678,8 @@
     var scope = (view && view.scope) || meta.scope || 'all';
     var areaId = scope === 'all' ? null : ((view && view.areaId) || meta.areaId || null);
     var settings = (view && view.settings) || (page && page._floorView) || null;
-    return { canvasId: canvasId, scope: scope, areaId: areaId, settings: settings };
+    var epochId = (view && view.epochId != null ? view.epochId : meta.epochId) || '';
+    return { canvasId: canvasId, scope: scope, areaId: areaId, settings: settings, epochId: epochId };
   }
 
   /** True once this key has been attempted (hit or empty miss). */
@@ -2689,12 +2721,12 @@
           var count = Math.max(1, Array.isArray(stats) ? stats.length : 1);
           var urls = [];
           for (var i = 0; i < count; i += 1) {
-            var key = legendKey(src.canvasId, src.areaId, src.scope, i, src.settings);
+            var key = legendKey(src.canvasId, src.areaId, src.scope, i, src.settings, src.epochId);
             urls.push(legendImages[key] || '');
             if (!legendKnown(key) && !legendPainting[key]) {
               wanted.push({
                 page: page, index: i, key: key, slot: vi,
-                canvasId: src.canvasId, areaId: src.areaId, settings: src.settings,
+                canvasId: src.canvasId, areaId: src.areaId, settings: src.settings, epochId: src.epochId,
               });
             }
           }
@@ -2711,12 +2743,12 @@
       var urlsOne = [];
       var srcOne = legendSourceForView(page, views[0] || null);
       for (var j = 0; j < countOne; j += 1) {
-        var keyOne = legendKey(srcOne.canvasId, srcOne.areaId, srcOne.scope, j, srcOne.settings);
+        var keyOne = legendKey(srcOne.canvasId, srcOne.areaId, srcOne.scope, j, srcOne.settings, srcOne.epochId);
         urlsOne.push(legendImages[keyOne] || '');
         if (!legendKnown(keyOne) && !legendPainting[keyOne]) {
           wanted.push({
             page: page, index: j, key: keyOne, slot: 0,
-            canvasId: srcOne.canvasId, areaId: srcOne.areaId, settings: srcOne.settings,
+            canvasId: srcOne.canvasId, areaId: srcOne.areaId, settings: srcOne.settings, epochId: srcOne.epochId,
           });
         }
       }
@@ -2730,6 +2762,7 @@
         customerFileId: fileId,
         canvasId: job.canvasId || '',
         areaId: job.areaId || null,
+        epochId: job.epochId || null,
         statsIndex: job.index,
         settings: job.settings || null,
       }).then(function (painted) {
@@ -2787,6 +2820,7 @@
     var canvasId = (view && view.canvasId) || meta.canvasId || '';
     var scope = (view && view.scope) || meta.scope || 'all';
     var areaId = scope === 'all' ? null : ((view && view.areaId) || meta.areaId || null);
+    var epochId = (view && view.epochId != null ? view.epochId : meta.epochId) || null;
     // Live drawing is settingsOwnedByHost and receives report pill px from
     // hooks / page layout so it never subscribes to capture sizes.
     host.api = api.mount(el, {
@@ -2794,6 +2828,7 @@
       workspace: 'report-topo',
       canvasId: canvasId,
       areaId: areaId,
+      epochId: epochId,
       camera: (hooks && hooks.camera) || null,
       settings: (hooks && hooks.settings) || null,
       locked: !!(hooks && hooks.locked),
@@ -3438,7 +3473,12 @@
     if (!floor) return [];
     var ep = epochId == null || epochId === '' ? '' : String(epochId);
     var layer = null;
-    if ((floor.id || 'current') === ep && floor.byCanvasId) {
+    var surveysApi = window.ToolboxFloorSurveys;
+    if (surveysApi && typeof surveysApi.layerForEpoch === 'function') {
+      // A survey kept beside the working one is found by its own id.
+      layer = surveysApi.layerForEpoch(floor, ep, canvasId);
+    }
+    if (!layer && (floor.id || 'current') === ep && floor.byCanvasId) {
       layer = floor.byCanvasId[canvasId] || null;
     }
     if (!layer) {
@@ -4775,6 +4815,162 @@
       }, 1500);
     }
 
+    /**
+     * The surveys on this file as date chips, once there are two or more (Tim, Dec 8, 2026:
+     * "it's another chip... as soon as there's a chip in Floor Survey, Report Builder knows").
+     * A chip with a check is a survey whose Floor sheets are in the report; tapping it goes
+     * to them. A chip with a plus is not in yet; tapping it brings that survey's Floor sheets
+     * in under the matching level. Nothing changes in the report until a chip is tapped.
+     * The strip is its own element, so moving it is a change to one place.
+     */
+    function surveyOfSheet(page) {
+      var api = surveysApi();
+      var fs = workingRecord && workingRecord.floorSurvey;
+      if (!api || !fs) return '';
+      var meta = page.meta || {};
+      var ep = meta.epochId;
+      if (api.isWorkingEpoch(fs, ep)) return fs.surveyId || 'working';
+      return String(ep);
+    }
+
+    function surveyChipState() {
+      var api = surveysApi();
+      if (!api || !workingRecord) return [];
+      var list = api.listSurveys(workingRecord);
+      if (list.length < 2) return [];
+      return list.map(function (sv) {
+        var first = null;
+        pages.forEach(function (page) {
+          if (first || !page || page.type !== 'floor' || !page.meta || page.meta.reserved) return;
+          var id = surveyOfSheet(page);
+          if (id === sv.surveyId || (sv.working && id === 'working')) first = page.id;
+        });
+        return { surveyId: sv.surveyId, date: sv.date, working: sv.working, firstPageId: first };
+      });
+    }
+
+    function paintSurveyChips() {
+      var strip = root && root.querySelector('[data-rb-surveys]');
+      if (!strip) return;
+      var chips = surveyChipState();
+      if (!chips.length) {
+        strip.hidden = true;
+        strip.textContent = '';
+        return;
+      }
+      strip.hidden = false;
+      strip.textContent = '';
+      var label = document.createElement('span');
+      label.className = 'rb-surveys__label';
+      label.textContent = 'Surveys';
+      strip.appendChild(label);
+      chips.forEach(function (chip) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'rb-surveys__chip ' + (chip.firstPageId ? 'is-in' : 'is-out');
+        b.setAttribute('data-rb-survey-chip', chip.surveyId);
+        b.setAttribute('data-rb-survey-in', chip.firstPageId ? 'yes' : 'no');
+        var when = prettySurveyDate(chip.date) || 'Date not set';
+        b.textContent = (chip.firstPageId ? '\u2713 ' : '+ ') + when;
+        b.title = chip.firstPageId
+          ? 'This survey\'s Floor sheets are in the report. Tap to go to them.'
+          : 'Not in the report yet. Tap to add this survey\'s Floor sheets under each level.';
+        strip.appendChild(b);
+      });
+    }
+
+    function importSurveyIntoReport(surveyId) {
+      var api = surveysApi();
+      var source = sourceApi();
+      var fsNow = workingRecord && workingRecord.floorSurvey;
+      if (!api || !source || !fsNow) return;
+      var surveyRecord = api.epochRecord(workingRecord, surveyId, true);
+      if (!surveyRecord) return;
+      var sv = api.listSurveys(workingRecord).filter(function (x) { return x.surveyId === surveyId; })[0];
+      var label = prettySurveyDate(sv && sv.date) || 'Date not set';
+      var src = source.read(surveyRecord);
+      var fresh = withProperty(source.assemble(src), src);
+      var incoming = (fresh.pages || []).filter(function (p) {
+        return p && p.type === 'floor' && !(p.meta && p.meta.reserved);
+      });
+      if (!incoming.length) {
+        setSaveStatus('That survey has no readings to draw yet');
+        return;
+      }
+      var have = Object.create(null);
+      pages.forEach(function (p) { have[p.id] = true; });
+      var firstId = '';
+      incoming.forEach(function (fp) {
+        if (have[fp.id]) return;
+        var added = {
+          id: fp.id,
+          type: fp.type,
+          title: fp.title + ' \u2014 ' + label,
+          tocTitle: (fp.tocTitle || fp.title) + ' \u2014 ' + label,
+          railLabel: (fp.railLabel || fp.title) + ' \u00b7 ' + label,
+          note: fp.note || '',
+          sourceKey: fp.sourceKey || null,
+          sourceRef: fp.sourceRef || null,
+          includeInToc: fp.includeInToc !== false,
+          meta: cloneJson(fp.meta || null),
+          reportText: cloneJson(fp.reportText || null),
+          evidence: null,
+        };
+        added.meta = added.meta || {};
+        added.meta.epochLabel = label;
+        added.meta.epochId = surveyId;
+        // Under the same level's sheets; after the last Floor sheet when the level has none.
+        var at = -1;
+        var anyFloor = -1;
+        pages.forEach(function (p, i) {
+          if (!p || p.type !== 'floor' || (p.meta && p.meta.reserved)) return;
+          anyFloor = i;
+          if (p.meta && p.meta.canvasId && p.meta.canvasId === added.meta.canvasId) at = i;
+        });
+        var place = at >= 0 ? at + 1 : (anyFloor >= 0 ? anyFloor + 1 : firstIndexOfLaterBand(pages, 'floor'));
+        pages = insertPagesAt(pages, place, [added]);
+        have[added.id] = true;
+        if (!firstId) firstId = added.id;
+      });
+      if (!firstId) {
+        setSaveStatus('That survey is already in the report');
+        return;
+      }
+      pages = renumberFigures(pages);
+      markFloorPagesForImport();
+      activeId = firstId;
+      markDirty();
+      renderPages();
+      attachEvidence(workingRecord, pages.slice()).then(function (enriched) {
+        if (token !== mountGeneration) return;
+        pages = enriched;
+        dropFailedFloorImports();
+        renderPages();
+        fitSheet(root);
+        flushSave().catch(function () {});
+      }).catch(function (err) {
+        console.warn('Report Builder could not draw the added survey', err);
+        flushSave().catch(function () {});
+      });
+    }
+
+    var surveysStrip = root.querySelector('[data-rb-surveys]');
+    if (surveysStrip) {
+      surveysStrip.addEventListener('click', function (event) {
+        var btn = event.target.closest('[data-rb-survey-chip]');
+        if (!btn) return;
+        var id = btn.getAttribute('data-rb-survey-chip');
+        var chip = surveyChipState().filter(function (c) { return c.surveyId === id; })[0];
+        if (!chip) return;
+        if (chip.firstPageId) {
+          activeId = chip.firstPageId;
+          renderPages();
+          return;
+        }
+        importSurveyIntoReport(id);
+      });
+    }
+
     function renderPages() {
       if (!pages.length) return;
       var index = activeIndex();
@@ -4788,7 +4984,14 @@
         var fsRoot = workingRecord && workingRecord.floorSurvey;
         if (fsRoot && typeof fsRoot.inspectionDate === 'string') liveDate = fsRoot.inspectionDate;
       } catch (err) { liveDate = ''; }
-      pages.forEach(function (p) { p._surveyDate = liveDate; });
+      pages.forEach(function (p) {
+        // A sheet that draws another survey carries that survey's own date.
+        var kept = null;
+        if (p && p.type === 'floor' && p.meta && p.meta.epochId && surveysApi() && workingRecord) {
+          kept = surveysApi().parkedSurveyDate(workingRecord.floorSurvey, p.meta.epochId);
+        }
+        p._surveyDate = typeof kept === 'string' ? kept : liveDate;
+      });
       // Put the pen down whenever the sheet underneath actually changes --
       // thumbnail, jump link, add, duplicate, undo, anything. One guard here
       // instead of six, and it cannot be forgotten by a seventh. A sheet left
@@ -4800,6 +5003,7 @@
         sheetEl.classList.remove('rb-sheet--plan-selected');
       }
       lastRenderedId = activeId;
+      paintSurveyChips();
       var current = pages[index];
       // Keep the pages list where the investigator left it. renderPages used
       // to empty #rb-page-list on every pass (legend paint, autosave, thumb
@@ -5315,32 +5519,50 @@
         var opt = document.createElement('option');
         opt.value = key;
         opt.textContent = label || 'Level';
+        var sameSurvey = !surveysApi() || !workingRecord || !workingRecord.floorSurvey ||
+          (surveysApi().isWorkingEpoch(workingRecord.floorSurvey, activeView && activeView.epochId) ===
+            surveysApi().isWorkingEpoch(workingRecord.floorSurvey, epochId)) &&
+          (surveysApi().isWorkingEpoch(workingRecord.floorSurvey, epochId) ||
+            String(activeView && activeView.epochId || '') === String(epochId || ''));
         if (activeView &&
             String(activeView.canvasId || '') === String(canvasId || '') &&
             String(activeView.areaId || '') === String(areaId || '') &&
-            String(activeView.scope || 'all') === String(scope || 'all')) {
+            String(activeView.scope || 'all') === String(scope || 'all') && sameSurvey) {
           opt.selected = true;
         }
         srcSelect.appendChild(opt);
       }
       var fs = workingRecord && workingRecord.floorSurvey;
-      var byCanvas = (fs && fs.byCanvasId) || {};
       var canvases = (workingRecord && workingRecord.planSetup && workingRecord.planSetup.canvases) || [];
-      canvases.forEach(function (cv) {
-        if (!cv || !cv.id) return;
-        var layer = byCanvas[cv.id] || null;
-        var areas = (layer && Array.isArray(layer.areas)) ? layer.areas : [];
-        if (areas.length) {
-          addSourceOption(cv.id, fs && fs.id, null, 'all',
-            (cv.name || 'Level') + ' — Combined');
-          areas.forEach(function (area) {
-            if (!area || !area.id) return;
-            addSourceOption(cv.id, fs && fs.id, area.id, 'area',
-              (cv.name || 'Level') + ' — ' + (area.name || 'Boundary'));
-          });
-        } else {
-          addSourceOption(cv.id, fs && fs.id, null, 'all', cv.name || 'Level');
-        }
+      var surveysList = surveysApi() && workingRecord ? surveysApi().listSurveys(workingRecord) : [];
+      // The survey being worked on first, as before; then every other survey on the file,
+      // named by its date, so one view can show 2025 beside September.
+      var sources = [{ epoch: fs && fs.id, layers: (fs && fs.byCanvasId) || {}, suffix: '' }];
+      if (surveysList.length > 1 && fs) {
+        surveysList.forEach(function (sv) {
+          if (sv.working) return;
+          var other = surveysApi().layersForEpoch(fs, sv.surveyId);
+          if (other) sources.push({ epoch: sv.surveyId, layers: other, suffix: ' \u2014 ' + (prettySurveyDate(sv.date) || 'Date not set') });
+        });
+        sources[0].suffix = ' \u2014 ' + (prettySurveyDate(fs.inspectionDate) || 'Date not set');
+      }
+      sources.forEach(function (src) {
+        canvases.forEach(function (cv) {
+          if (!cv || !cv.id) return;
+          var layer = src.layers[cv.id] || null;
+          var areas = (layer && Array.isArray(layer.areas)) ? layer.areas : [];
+          if (areas.length) {
+            addSourceOption(cv.id, src.epoch, null, 'all',
+              (cv.name || 'Level') + ' \u2014 Combined' + src.suffix);
+            areas.forEach(function (area) {
+              if (!area || !area.id) return;
+              addSourceOption(cv.id, src.epoch, area.id, 'area',
+                (cv.name || 'Level') + ' \u2014 ' + (area.name || 'Boundary') + src.suffix);
+            });
+          } else {
+            addSourceOption(cv.id, src.epoch, null, 'all', (cv.name || 'Level') + src.suffix);
+          }
+        });
       });
       if (!srcSelect.options.length) {
         pages.forEach(function (fp) {
@@ -5568,9 +5790,10 @@
       var meta = page.meta || {};
       var activeSpec = floorViewSpec(page, floorSlot(page));
       var ctrlCanvas = (activeSpec && activeSpec.canvasId) || meta.canvasId || '';
+      var ctrlEpoch = ((activeSpec && activeSpec.epochId != null ? activeSpec.epochId : meta.epochId) || '');
       var ctrlScope = (activeSpec && activeSpec.scope) || meta.scope || 'all';
       var ctrlArea = ctrlScope === 'all' ? null : ((activeSpec && activeSpec.areaId) || meta.areaId || null);
-      var key = [page.id, ctrlCanvas, ctrlArea || '', ctrlScope,
+      var key = [page.id, ctrlCanvas, ctrlArea || '', ctrlScope, ctrlEpoch,
         floorSlot(page), activeSpec && activeSpec.id].join('|');
 
       // Multi-view identity sits under "Floor Survey" and above grandparents.
@@ -5626,6 +5849,7 @@
             workspace: 'report-topo-controls',
             canvasId: ctrlCanvas,
             areaId: ctrlArea,
+            epochId: ctrlEpoch || null,
             settings: floorViewFor(page),
             railGroup: floorTopoGroup,
             hostStatsPillPx: pillPxFromLayout(floorLayout),
@@ -5966,6 +6190,8 @@
           if (sp.meta.scopeTitle) {
             var levelBit = sp.meta.levelName ? String(sp.meta.levelName) : '';
             sp.title = 'Floor Level Survey — ' + sp.meta.scopeTitle;
+            var surveyBit = surveyLabelFor(workingRecord, sv.epochId);
+            if (surveyBit) sp.title += ' \u2014 ' + surveyBit;
             if (sv.scope === 'all' && levelBit &&
                 levelBit !== sp.meta.scopeTitle) {
               sp.railLabel = 'Floor · ' + levelBit + ' · Combined';
@@ -9785,6 +10011,11 @@
       var floor = record && record.floorSurvey;
       if (!floor || !canvasId) return null;
       var ep = epochId == null || epochId === '' ? '' : String(epochId);
+      var surveysApi = window.ToolboxFloorSurveys;
+      if (surveysApi && typeof surveysApi.layerForEpoch === 'function') {
+        var keptLayer = surveysApi.layerForEpoch(floor, ep, canvasId);
+        if (keptLayer) return keptLayer;
+      }
       if ((floor.id || 'current') === ep && floor.byCanvasId) {
         return floor.byCanvasId[canvasId] || null;
       }
@@ -10996,6 +11227,8 @@
       '    </div>' +
       '    <p class="rb-ai-status" id="rb-ai-status" aria-live="polite"></p>' +
       '  </div>' +
+      // The surveys on this file, as dates (drawn only when there are two or more).
+      '  <div class="rb-surveys" data-rb-surveys hidden></div>' +
       '  <div class="rb-workspace">' +
       // Pages rail must stay .rb-rail (overflow:hidden + column flex + the
       // phone/iPad row layout). d1b32be renamed the RIGHT Toolbox workspace

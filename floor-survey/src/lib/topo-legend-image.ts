@@ -45,6 +45,8 @@ export async function renderTopoLegendImage(options: {
   customerFileId: string;
   canvasId: string;
   areaId?: string | null;
+  /** Which survey on the file; blank is the one being worked on. */
+  epochId?: string | null;
   statsIndex?: number;
   settings?: Partial<RenderSettings> | null;
   height?: number;
@@ -53,10 +55,10 @@ export async function renderTopoLegendImage(options: {
   const canvasId = options.canvasId || "";
   if (!customerFileId || !canvasId) return null;
   setHostCustomerFileId(customerFileId);
-  const floors = await listFloors(customerFileId);
+  const floors = await listFloors(customerFileId, options.epochId ?? null);
   const floor = floors.find((item) => item.id === canvasId) || null;
   if (!floor) return null;
-  const points = await listPoints(floor.id);
+  const points = await listPoints(floor.id, options.epochId ?? null);
   const settings: RenderSettings = { ...defaultRenderSettings, ...(options.settings || {}) };
   const corrected = withCorrectedValues(
     points,

@@ -935,6 +935,20 @@ Tim, on monitoring a building over time (Chalmers Ford: a paper survey from Feb 
 
 ---
 
+## Report Builder: the surveys on a file as date chips; a chip brings that survey's Floor sheets in (DECIDED Tim, Dec 8, 2026)
+
+Tim: "Definitely needs to go into Report Builder... it's another chip that just opens up import old/new survey. As soon as there's a chip in Floor Survey, Report Builder knows to open up that same chip." And on where it lives: "prevalent, easy to see, easy to use."
+
+- **The strip.** A thin strip directly under the formatting toolbar, labelled SURVEYS, with the same dates as Floor Survey's chips. Drawn only when the file has two or more surveys; one survey shows nothing. It is its own element (`data-rb-surveys`, `paintSurveyChips()`), so moving it is a change in one place.
+- **A chip with a check** is a survey whose Floor sheets are in the report; tapping it goes to them. **A chip with a plus** is not in the report yet; tapping it brings that survey's Floor sheets in, under the matching level's existing sheets, titled with the survey's date (`Floor Level Survey — Main Floor — Mar 1, 2027`), with that survey's own date and readings in the rail and the drawing. Figure numbers follow slide order as always. Nothing is added until a chip is tapped, so a report written about one survey is not changed by another being started. Removing those sheets is the ordinary slide Remove; the chip goes back to a plus.
+- **Each sheet names the survey it draws** (`epochId`, now also a survey's own id). A blank id, `current` or the file's own id mean "the survey being worked on". When the working survey is about to change (⋯ → New survey, or switching chips in Floor Survey), the report's Floor sheets that named no survey are **pinned to the survey that is leaving** (`pinReportSheets`), so a report written about September keeps drawing September and a new survey does not quietly change it. The report is marked changed so it syncs.
+- **Side by side.** The View source choice on a view now lists every survey's levels and boundaries by date, so one sheet can show 2025 beside September.
+- **How it is drawn.** The live drawing, the colour scales and the composed stills (Present and the PDF) read the survey a sheet names (`ReportTopoWorkspace` / `db.ts` take an `epochId`; `findLayer`, `findFloorLayerForOutput` and `namedClosedAreasForCanvas` resolve it through `ToolboxFloorSurveys.layerForEpoch`). A survey that is not on the file draws as empty, never as the wrong survey. Edits to a kept survey's High/Low pin offsets are saved into that survey.
+- Report Builder is desktop-only and not offline (Oct 3 decision), so the strip has no phone layout.
+- Tests: `tests/report-surveys-chips.mjs` (17, real Chromium: chips, import, pinning, persistence across reopen and across switching the working survey) and the logic checks in `tests/floor-surveys.mjs`.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.
