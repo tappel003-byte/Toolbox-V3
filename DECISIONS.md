@@ -949,6 +949,24 @@ Tim: "Definitely needs to go into Report Builder... it's another chip that just 
 
 ---
 
+## Distress Survey: three changes ported from the PGG app (APPROVED Tim, Dec 22, 2026; change 1 built, 2 and 4 held)
+
+Tim approved three named changes to `distress-survey/survey.html`, ported from `tappel003-byte/pgg-photo-documentation` (`public/survey.html`, main). Named capture-app changes under the Oct 4 rule. Branch `claude/distress-ocr-wakelock-qc-names`, off the integration branch. Not merged. Pin numbering and the drawing toolbar are untouched.
+
+**1. Room detection (BUILT).** The Read labels scan now merges duplicate overlapping labels and numbers repeated rooms. Copied from PGG unchanged: `clusterOcrRoomCandidates`, `filterOcrRoomClusters`, `numberOcrRoomClusters`, `_ocrBBoxOverlapOrContain`, `_ocrMergeClusterHit`, `_ocrNormBBox`, `_ocrPinBBoxForMatch`, `_ocrTransformPoint`, and the two merge distances. In the scan itself, each label is pinned on the matched word (GARAGE in "2 CAR GARAGE") instead of the whole line, its box is kept, and the three functions replace the old inline cluster / filter / number block. `_roomDistNorm` and `_roomReachForCandidate` are added where PGG keeps them; **PGG never calls either**, so here they do nothing. Test: PGG's `scripts/ocr-room-merge-test.mjs`, copied as `tests/ocr-room-merge.mjs` with only the file path changed.
+- **`warmOcrAssets` is not ported, and needs a decision.** In PGG it only means something because PGG vendors Tesseract under `/vendor/tesseract` (19 MB), its room scan loads from there, and its service worker has a cache-first rule for that folder. Toolbox loads Tesseract from the jsdelivr CDN, has none of those files and no such rule. Copied as it stands it would fetch files that do not exist and return, doing nothing. Making it work means vendoring about 19 MB, changing `loadTesseractWorker`, and adding a service-worker rule. That also means Read labels needs signal today; vendoring would make it work offline.
+
+**2. Screen wake lock (HELD, nothing to attach it to).** PGG holds the lock around its "Sync to office" upload (`runOfficeSyncUpload`, which calls its office server with `PGG_FIELD_KEY`). `distress-survey/survey.html` has no upload at all: its only exports are the local ZIP and PDF, and nothing in `js/` uses the Wake Lock API. Toolbox's uploads (Sync Now, Check In, Share files) run in the host page (`js/sync.js`, `js/app.js`), outside the file this change is limited to.
+
+**4. Named Quick Captures (HELD, something depends on the old layout).**
+- Toolbox already asks for a name when Quick Capture starts and stores it on each entry, in `folder` (Oct 10 decision, "A run of Quick Captures is a named set"). PGG calls the field `set`. An unnamed run is named for the day ("Quick Capture 2026-12-22"), not "Quick".
+- `folder` must stay the name of the field: `js/recovered-photos.js` (Photo folders download paths) and `sync-worker/src/job-text.js` (the Cabinet's searchable text) both read it.
+- What does **not** use the name yet is the Distress ZIP export: it puts every Quick Capture in one `quick-capture/` folder as `quick-NN.jpg` with one `quick-capture.csv`.
+- **Something depends on that layout:** `js/customer-file-import.js` (the permanent standalone recovery import, lines ~315-345) reads `<base>/quick-capture/*.jpg` and `<base>/quick-capture/quick-capture.csv`; `tests/customer-file-import.mjs` builds its fixtures that way. Today a ZIP exported from Toolbox's Distress re-imports its Quick Captures. With PGG's layout (`<job>_<Name>_<date>/`) it would not unless the import is also taught the new folders, which is outside the files this change names.
+- Nothing else reads the exported ZIP's layout. `js/explorer-archive.js`, `js/sync.js`, `js/ai-export.js` and the Explorer build their Quick Capture paths from the Customer File record, not from the Distress ZIP. `qcFolderForToday` and `cleanQcFolder` exist only in `survey.html`.
+
+---
+
 ## Sandia Geo Drop Box: a 14-day download page for a job's files (DECIDED Tim, Nov 14, 2026)
 
 Tim: send a client or an engineer a link instead of a big email, and have the copies go away on their own. The lookbook (a hosted re-drawing of the report) was incomplete, so the drop box never re-draws anything: it stores finished files as they are.
