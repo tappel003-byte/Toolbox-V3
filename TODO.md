@@ -60,6 +60,16 @@ approval to build.
 
 ---
 
+## Distress, from the PGG comparison (Dec 22, 2026) — parked, not approved
+
+Found while checking the three PGG changes (`DECISIONS.md`, "none adopted"). Neither is approved to build.
+
+- **Quick Capture names in the Distress ZIP.** The name is already asked and stored (`folder`); the ZIP ignores it. A layout that keeps the recovery import working: a folder per name inside `quick-capture/` (`quick-capture/<Name>/<Name>-NN.jpg`). The import already finds photos by that prefix; it reads timestamps and GPS only from the top-level `quick-capture/quick-capture.csv`, so that file stays and gains a name column. Needs an import test with the new layout. Not PGG's `<job>_<Name>_<date>/` layout.
+- **Read labels with no signal.** The reader loads from the jsdelivr CDN, so it needs a connection (offline field capture is a core requirement). Working offline means vendoring Tesseract (about 19 MB: two wasm cores, `worker.min.js`, `eng.traineddata.gz`), pointing `loadTesseractWorker` at it, and a cache-first service-worker rule. PGG's `warmOcrAssets` belongs with that and only that.
+- **Room scan that merges only overlapping same-name boxes.** PGG's full merge folds real repeated rooms (see the measurements). A version that merges only same-name labels whose boxes overlap, and keeps the old numbering, is untested.
+
+---
+
 ## Waiting on a word from Tim
 
 These are each a one-line answer, after which the work is small.
