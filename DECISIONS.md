@@ -949,14 +949,14 @@ Tim: "Definitely needs to go into Report Builder... it's another chip that just 
 
 ---
 
-## Distress Survey: Read labels names repeated rooms by where they sit, and finds W.I.C (Tim, Dec 22, 2026)
+## Distress Survey: repeated rooms named by where they sit, W.I.C found, rename at the top (Tim, Dec 22, 2026)
 
-Tim: "What does bedroom one mean to a homeowner? ... northwest corner bedroom would work." and "WIC, walk-in closet, never gets identified." Two changes in `distress-survey/survey.html`, in the setup room scan only. Named capture-app changes under the Oct 4 rule. Pin numbering and the drawing toolbar are untouched.
+Tim: "What does bedroom one mean to a homeowner? ... northwest corner bedroom would work." and "WIC, walk-in closet, never gets identified." Three changes in `distress-survey/survey.html`, in the setup room scan and room picker only. Named capture-app changes under the Oct 4 rule. Pin numbering and the drawing toolbar are untouched.
 
 1. **A room found more than once is named for where it sits** (`nameRepeatedRooms`, `_scanOrientation`): "Northwest Bedroom", "Southeast Bedroom". It uses the front-door facing already in the setup form, and the existing `_roomCardinal` / `_siblingPositionTag` the pin labels and exports already use. Position is measured from the middle of the rooms the scan found, not from the front door (the door sits at one edge, which would call every room "north"). Two rooms on one wall get a tag, "Northwest Bedroom (North)". If the facing is blank, numbers stay ("Bedroom 1"). The scan finds exactly the rooms it found before; only the names of repeated rooms change. Measured with the real label reader on the Chalmers plan and built plans: same room count, names read as places. A room found once keeps its plain name. Test: `tests/room-compass-names.mjs`.
 2. **W.I.C is no longer dropped for low confidence.** The reader scores a small "W.I.C" at 45-60 where whole words score 90+; the scan only kept preset names at 58 (lines) / 66 (words), so most walk-in closets were discarded before they were matched. W.I.C alone now has a floor of 40. The pattern needs W, I and C in order, so noise does not match it. Measured on a plan with small W.I.C labels: old scan 1 of 4 found, new 4 of 4. Not changed: "WALK-IN CLOSET" printed in full is read as the two words WALK-IN and CLOSET and can also appear as a plain "Closet"; not verified on Tim's own plan.
 
-Not done, said in words to Tim: moving "rename a room" to the top of the setup room list. A design question, not yet a go.
+3. **"Rename this room…" is at the top of the room picker.** Tim: "If I want to customize a room, I got to scroll all the way down to the bottom ... I definitely want that moved." In the picker that opens when a room on the plan is tapped, the type-a-name button was the last of about 50 buttons; it is now the first, under Cancel and Delete, and reads "✎ Rename this room…" when editing ("+ Other / new room…" when adding). Same behaviour, same save-to-list question; only its place changed. Checked at phone width (390 px): visible with no scrolling, nothing crowded.
 
 ---
 

@@ -3132,6 +3132,21 @@ function _rvPickRoomName(currentName, onPick, onDelete) {
   const specialty = _getSpecialtyRooms(type);
   const customs = _getCustomRooms(type);
 
+  const other = document.createElement('button');
+  other.type = 'button';
+  other.textContent = currentName ? '✎ Rename this room…' : '+ Other / new room…';
+  other.style.gridColumn = '1 / -1';
+  other.onclick = () => {
+    const n = prompt('Room name:', currentName || '');
+    if (!n || !n.trim()) return;
+    const name = n.trim();
+    const save = confirm('Save "' + name + '" to your ' + typeLabel + ' room list for future ' + typeLabel + ' projects?');
+    if (save) _saveCustomRoom(name, type);
+    ov.classList.remove('open');
+    onPick(name);
+  };
+  // At the top of the list (Tim, Dec 22, 2026): typing a name was at the bottom of a long scroll.
+  grid.appendChild(other);
   if (common.length) {
     const h = mkHeader('Common'); h.style.borderTop = 'none'; h.style.marginTop = '0';
     grid.appendChild(h);
@@ -3146,20 +3161,6 @@ function _rvPickRoomName(currentName, onPick, onDelete) {
     specialty.forEach(n => grid.appendChild(mkRoomBtn(n)));
   }
 
-  const other = document.createElement('button');
-  other.type = 'button';
-  other.textContent = '+ Other / new room…';
-  other.style.gridColumn = '1 / -1';
-  other.onclick = () => {
-    const n = prompt('Room name:', currentName || '');
-    if (!n || !n.trim()) return;
-    const name = n.trim();
-    const save = confirm('Save "' + name + '" to your ' + typeLabel + ' room list for future ' + typeLabel + ' projects?');
-    if (save) _saveCustomRoom(name, type);
-    ov.classList.remove('open');
-    onPick(name);
-  };
-  grid.appendChild(other);
 
   actions.innerHTML = '';
   const cancel = document.createElement('button');
