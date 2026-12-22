@@ -2425,6 +2425,61 @@ async function runOcrPass(worker, canvas, psm) {
   return data || {};
 }
 
+// ---- Repeated rooms are named by where they sit on the plan (Tim, Dec 22, 2026).
+// "Bedroom 1 / Bedroom 2" tells a homeowner nothing; "Northwest Bedroom" they know
+// at once. A corner is a corner of the HOUSE, so positions are measured from the
+// middle of the rooms the scan found, not from the front door (the door is at one
+// edge, which would call every room "north"). The facing is already on the
+// Customer File and in the setup form, so the scan asks for nothing. Numbers are
+// kept only when the facing is not known. Which rooms the scan finds is not
+// changed -- only what a repeated room is called.
+const _ROOM_CARD_WORDS = {
+  N: 'North', NE: 'Northeast', E: 'East', SE: 'Southeast',
+  S: 'South', SW: 'Southwest', W: 'West', NW: 'Northwest'
+};
+function _scanOrientation() {
+  const sel = document.getElementById('fFrontDoor');
+  const beta = sel ? _BEARINGS[sel.value] : null;
+  if (beta == null) return null;
+  return { offset: (beta + 180) % 360 };
+}
+function nameRepeatedRooms(kept, orient) {
+  const out = kept.map(c => ({ name: c.name, x: c.x, y: c.y }));
+  const groups = {};
+  kept.forEach((c, i) => { (groups[c.name] = groups[c.name] || []).push(i); });
+  Object.keys(groups).forEach(name => {
+    const idxs = groups[name];
+    if (idxs.length < 2) return;
+    if (!orient) {
+      idxs.forEach((i, n) => { out[i].name = name + ' ' + (n + 1); });
+      return;
+    }
+    const xs = out.map(r => r.x), ys = out.map(r => r.y);
+    const middle = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+    const dirs = idxs.map(i => _roomCardinal(out[i], orient.offset, middle));
+    const counts = {};
+    dirs.forEach(d => { counts[d] = (counts[d] || 0) + 1; });
+    const byDir = {};
+    idxs.forEach((i, n) => { (byDir[dirs[n]] = byDir[dirs[n]] || []).push(i); });
+    const names = idxs.map((i, n) => {
+      const d = dirs[n];
+      const base = (_ROOM_CARD_WORDS[d] || d) + ' ' + name;
+      if (counts[d] === 1) return base;
+      const sub = _siblingPositionTag(out, byDir[d], i, orient.offset);
+      return sub ? (base + ' (' + sub + ')') : base;
+    });
+    // Two rooms can still land on one name; number just those.
+    const seen = {}, used = {};
+    names.forEach(nm => { seen[nm] = (seen[nm] || 0) + 1; });
+    idxs.forEach((i, n) => {
+      let nm = names[n];
+      if (seen[nm] > 1) { used[nm] = (used[nm] || 0) + 1; nm += ' ' + used[nm]; }
+      out[i].name = nm;
+    });
+  });
+  return out;
+}
+
 async function ocrScanRoomsForSetup() {
   if (!_setupPlan || !_setupPlan.dataUrl) return;
   const token = ++_setupRoomsToken;
@@ -2500,9 +2555,12 @@ async function ocrScanRoomsForSetup() {
         // Fuzzy plan scans often read real labels at lower confidence. Let
         // known preset names and numeric room IDs through earlier, but keep
         // free-form raw text stricter so ghost rooms stay suppressed.
+        // W.I.C is a three-letter abbreviation in small print; the reader scores it
+        // 45-60 where whole words score 90+, so it was dropped before it was matched.
+        // The pattern is specific (W, I, C in order), so the lower floor is safe.
         const floor = kind === 'numeric'
           ? 45
-          : (kind === 'preset' ? Math.max(58, minConf - 12) : minConf);
+          : (kind === 'preset' ? (matched === 'W.I.C' ? 40 : Math.max(58, minConf - 12)) : minConf);
         if (conf < floor) return;
         const bb = item.bbox || {};
         let cx = (bb.x0 + bb.x1) / 2;
@@ -2566,15 +2624,9 @@ async function ocrScanRoomsForSetup() {
       return votes >= 2 || k.conf >= 68;
     });
 
-    // Number duplicates only when there's more than one of the same name
-    const totals = {};
-    for (const c of kept) totals[c.name] = (totals[c.name] || 0) + 1;
-    const seen = {};
-    const numbered = kept.map(c => {
-      seen[c.name] = (seen[c.name] || 0) + 1;
-      const name = totals[c.name] > 1 ? (c.name + ' ' + seen[c.name]) : c.name;
-      return { name, x: c.x, y: c.y };
-    });
+    // A room that appears more than once is named for where it sits on the plan
+    // (Northwest Bedroom); numbers only when the front-door facing is not known.
+    const numbered = nameRepeatedRooms(kept, _scanOrientation());
 
     _setupRooms = numbered;
     renderSetupRooms();
